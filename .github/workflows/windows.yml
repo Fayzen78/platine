@@ -41,4 +41,8 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           V=v$(node -p "require('./package.json').version")
-          if gh release view "$V" >/dev/null 2>&1; then echo "$V est déjà publiée"; else npx electron-builder --win nsis --x64 --publish always; fi
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V est déjà publiée"; exit 0; fi
+          npx electron-builder --win nsis --x64 --publish never
+          # En un bloc : la version n'apparaît qu'une fois tous ses fichiers envoyés.
+          gh release create "$V" dist/Platine-Installation-*.exe dist/Platine-Installation-*.exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Platine ${V#v}" --notes "Mets à jour depuis Platine, ou télécharge le fichier .exe."
+          gh release view "$V" --json assets --jq '.assets[].name'
