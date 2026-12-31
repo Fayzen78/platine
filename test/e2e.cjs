@@ -73,7 +73,13 @@ const start = async () => {
   assert.equal(await p.locator('.list .row').count(), 7);
   await p.click('#playlists >> text=Soirée'); assert.match(await t('head'), /1 titre introuvable/);
   await p.click('#play'); await playing(); assert.match(await t('t-now'), /^0:4/);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520)); await p.click('#nav >> text=Titres'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '6-petit.png') });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520)); await p.click('#nav button:first-child'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '6-petit.png') });
+  for (const w of [440, 561, 700, 821, 1500]) {
+    await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].setSize(x, 620), w); await p.waitForFunction((x) => Math.abs(innerWidth - x) < 20, w); await p.waitForTimeout(150);
+    const r = await p.evaluate(() => { const b = document.getElementById('play').getBoundingClientRect(), f = [...document.querySelectorAll('footer .left, footer .buttons, footer .right')].map((e) => e.getBoundingClientRect()); return { off: b.x + b.width / 2 - innerWidth / 2, wide: document.documentElement.scrollWidth - innerWidth, hit: f[0].right > f[1].left + 1 || f[1].right > f[2].left + 1 }; });
+    assert.ok(Math.abs(r.off) < 1 && r.wide <= 0 && !r.hit, w + JSON.stringify(r)); await p.screenshot({ path: path.join(shots, `t${w}.png`) });
+  }
+  console.log('ok : lecture au milieu à toutes les tailles');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 860));
   const bg = () => p.evaluate(() => document.body.style.getPropertyValue('--bg'));
   await p.click('#nav-end button:last-child'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '7-parametres.png') });

@@ -715,10 +715,10 @@ const searchWords = () => fold($('search').value.trim()).split(/\s+/).filter(Boo
 const scanLabel = () => (scan?.total ? `Analyse : ${scan.done} sur ${scan.total}` : 'Paramètres');
 function render() {
   const parent = { album: 'albums', artiste: 'artistes' }[view.name] || view.name;
-  $('nav').replaceChildren(...NAV.map(([n, i, l]) => el('button', { 'aria-current': parent === n && 'page', onclick: () => go({ name: n }) }, icon(i), el('span', {}, l))));
-  $('playlists').replaceChildren(...(playlists.length ? playlists.map((p) => el('button', { 'aria-current': view.name === 'playlist' && view.id === p.id && 'page', onclick: () => go({ name: 'playlist', id: p.id }) }, icon('list'), el('span', {}, p.name)))
+  $('nav').replaceChildren(...NAV.map(([n, i, l]) => el('button', { 'aria-current': parent === n && 'page', title: l, 'aria-label': l, onclick: () => go({ name: n }) }, icon(i), el('span', {}, l))));
+  $('playlists').replaceChildren(...(playlists.length ? playlists.map((p) => el('button', { 'aria-current': view.name === 'playlist' && view.id === p.id && 'page', title: p.name, 'aria-label': p.name, onclick: () => go({ name: 'playlist', id: p.id }) }, icon('list'), el('span', {}, p.name)))
     : [el('p', {}, 'Clique sur + pour créer ta première playlist.')]));
-  $('nav-end').replaceChildren(el('button', { 'aria-current': view.name === 'tuto' && 'page', onclick: () => go({ name: 'tuto' }) }, icon('help'), el('span', {}, 'Ajouter de la musique')), el('button', { 'aria-current': ['parametres', 'theme'].includes(view.name) && 'page', onclick: () => go({ name: 'parametres' }) }, icon('gear'), el('span', { id: 'settings-label' }, scanLabel())));
+  $('nav-end').replaceChildren(el('button', { 'aria-current': view.name === 'tuto' && 'page', title: 'Ajouter de la musique', onclick: () => go({ name: 'tuto' }) }, icon('help'), el('span', {}, 'Ajouter de la musique')), el('button', { 'aria-current': ['parametres', 'theme'].includes(view.name) && 'page', title: 'Paramètres', onclick: () => go({ name: 'parametres' }) }, icon('gear'), el('span', { id: 'settings-label' }, scanLabel())));
   view.tracks = null; $('cols').replaceChildren();
   $('sc-box').classList.toggle('away', view.name !== 'soundcloud');
   if (view.name === 'soundcloud') return soundcloudPage();

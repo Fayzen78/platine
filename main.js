@@ -167,7 +167,7 @@ function createWindow() {
   const box = readJson(dataFile('fenetre.json'), {});
   frame = { ...frame, ...box.frame };
   win = new BrowserWindow({
-    width: box.width || 1180, height: box.height || 760, minWidth: 760, minHeight: 520,
+    width: box.width || 1180, height: box.height || 760, minWidth: 440, minHeight: 420,
     show: false, backgroundColor: frame.color, title: 'Platine',
     titleBarStyle: 'hidden', titleBarOverlay: { ...frame, height: 44 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
