@@ -1,0 +1,44 @@
+name: Windows
+# À chaque envoi : teste l'appli sur Windows. Si la version de package.json est nouvelle, la publie.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: windows
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      SHOTS: ${{ github.workspace }}\captures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm install --no-save playwright@1.56.1
+      - run: choco install ffmpeg -y --no-progress
+      - run: npm test
+      - name: Construire deux versions d'essai
+        run: |
+          mkdir captures
+          node -e "const c=require('./package.json').build; c.publish={provider:'generic',url:'http://127.0.0.1:8765'}; require('fs').writeFileSync('essai.json',JSON.stringify(c))"
+          npx electron-builder --win nsis --x64 --publish never --config essai.json -c.directories.output=essai1
+          npx electron-builder --win nsis --x64 --publish never --config essai.json -c.directories.output=essai2 -c.extraMetadata.version=99.0.0
+      - name: Tester l'appli
+        run: node test/e2e.cjs essai1/win-unpacked/Platine.exe
+      - name: Installer puis mettre à jour en un clic
+        run: node test/mise-a-jour.cjs essai1 essai2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures }
+      - name: Publier si la version est nouvelle
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=v$(node -p "require('./package.json').version")
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V est déjà publiée"; else npx electron-builder --win nsis --x64 --publish always; fi

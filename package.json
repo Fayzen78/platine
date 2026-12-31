@@ -1,0 +1,59 @@
+{
+  "name": "platine",
+  "productName": "Platine",
+  "version": "1.3.0",
+  "description": "Lecteur de musique pour Windows",
+  "author": "Platine",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "node tools/installeur.js"
+  },
+  "build": {
+    "publish": {
+      "provider": "github",
+      "owner": "Fayzen78",
+      "repo": "platine",
+      "releaseType": "release"
+    },
+    "appId": "fr.platine.lecteur",
+    "productName": "Platine",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "renderer/**",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "Platine-Installation-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Platine",
+      "language": "1036",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "runAfterFinish": true
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "music-metadata": "^13.12.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/familjen-grotesk": "^6.0.2",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -1,0 +1,97 @@
+// Test de l'appli complète : xvfb-run node test/e2e.cjs [exécutable]
+const { _electron } = require('playwright');
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-e2e-')), music = path.join(tmp, 'Musique'), data = path.join(tmp, 'data');
+const shots = process.env.SHOTS || tmp;
+const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
+const make = (file, title, artist, album, no, secs, art) => {
+  const out = path.join(music, file); fs.mkdirSync(path.dirname(out), { recursive: true });
+  const meta = ['-metadata', `title=${title}`, '-metadata', `artist=${artist}`, '-metadata', `album=${album}`, '-metadata', `track=${no}`];
+  if (art) { ff('-f', 'lavfi', '-i', `${art}:s=300x300:d=1`, '-frames:v', '1', path.join(tmp, 'a.png')); ff('-f', 'lavfi', '-i', `sine=f=${200 + no * 60}:d=${secs}`, '-i', path.join(tmp, 'a.png'), '-map', '0', '-map', '1', '-c:v', 'png', ...meta, out); }
+  else ff('-f', 'lavfi', '-i', `sine=f=${200 + no * 60}:d=${secs}`, ...meta, out);
+};
+const args = process.argv[2] ? { executablePath: process.argv[2], args: ['--no-sandbox'] } : { executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')] };
+const start = async () => {
+  const app = await _electron.launch({ ...args, env: { ...process.env, PLATINE_DATA: data } });
+  const p = await app.firstWindow(); const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await p.waitForSelector('#nav button'); return { app, p, errors };
+};
+(async () => {
+  const g = (a, b) => `gradients=c0=${a}:c1=${b}`;
+  make('Marées/1.mp3', 'Sel et brume', 'Les Marées', 'Port d’hiver', 1, 60, g('0x1b6f8a', '0xf6d186'));
+  make('Marées/2.flac', 'Phare éteint', 'Les Marées', 'Port d’hiver', 2, 60, g('0x1b6f8a', '0xf6d186'));
+  make('Marées/3.ogg', 'Retour à quai', 'Les Marées', 'Port d’hiver', 3, 60);
+  make('Néon/1.m4a', 'Minuit moins une', 'Néon Vallée', 'Périphérique', 1, 3);
+  make('Néon/2.wav', 'Sortie 14', 'Néon Vallée', 'Périphérique', 2, 60);
+  make('Éloi #1 100%/é&.opus', '<b>Gras</b>', 'Éloi', 'Carnets', 1, 60);
+  make('zz.mp3', 'Zèbre', 'Éloi', 'Carnets', 2, 60, g('0xd1495b', '0xedae49'));
+  fs.writeFileSync(path.join(music, 'abîmé.mp3'), 'pas du son');
+
+  let { app, p, errors } = await start();
+  const t = (id) => p.locator('#' + id).innerText();
+  const song = (n) => p.locator('.list .song', { hasText: n });
+  assert.match(await t('content'), /Ajoute ta musique/); await p.screenshot({ path: path.join(shots, '1-vide.png') });
+  await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, music);
+  await p.click('.primary'); await p.waitForSelector('.list .row');
+  assert.equal(await p.locator('.list .row').count(), 8);
+  const playing = () => p.waitForFunction(() => { const a = document.getElementById('audio'); return !a.paused && a.currentTime > 0.2; });
+  for (const n of ['Sel et brume', 'Phare', 'Retour', 'Minuit', 'Sortie', 'Gras']) { await song(n).click(); await playing(); assert.ok((await t('now-title')).includes(n), n); }
+  console.log('ok : mp3, flac, ogg, m4a, wav, opus');
+  await song('Sel et brume').click(); await playing();
+  await p.locator('#seek').evaluate((e) => { e.value = 500; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
+  await p.waitForFunction(() => { const c = document.getElementById('audio').currentTime; return c > 29 && c < 34; });
+  await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, '2-titres.png') });
+  console.log('ok : avancer dans un morceau');
+  await song('Minuit').click(); await p.waitForFunction(() => /Phare/.test(document.getElementById('now-title').textContent), null, { timeout: 15000 });
+  console.log('ok : enchaînement');
+  await song('abîmé').click(); await p.waitForFunction(() => /Impossible de lire/.test(document.getElementById('toast').textContent)); await playing();
+  assert.doesNotMatch(await t('now-title'), /abîmé/); console.log('ok : fichier abîmé sauté');
+  await p.fill('#search', 'zebre eloi'); assert.equal(await p.locator('.list .row').count(), 1); await p.fill('#search', '');
+  await song('Zèbre').click(); await playing(); await p.click('#now-fav');
+  await song('Zèbre').click({ button: 'right' }); await p.click('#menu >> text=nouvelle playlist'); await p.fill('#name', 'Soirée'); await p.keyboard.press('Enter');
+  await song('Sortie').click({ button: 'right' }); await p.click('#menu >> text=« Soirée »');
+  await p.click('#playlists >> text=Soirée'); assert.equal(await p.locator('.list .row').count(), 2);
+  await song('Sortie').click({ button: 'right' }); await p.screenshot({ path: path.join(shots, '3-menu.png') }); await p.click('#menu >> text=Monter');
+  assert.match(await p.locator('.list .row').first().innerText(), /Sortie/);
+  await p.click('text=Supprimer'); await p.click('#toast button'); assert.equal(await p.locator('.list .row').count(), 2); console.log('ok : recherche, favoris, playlists, annuler');
+  await p.click('#nav >> text=Albums'); assert.equal(await p.locator('.grid button').count(), 4); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '4-albums.png') });
+  await p.click('.grid >> text=Port d’hiver'); assert.match(await p.locator('.list .row').first().innerText(), /Sel et brume/); await p.screenshot({ path: path.join(shots, '5-album.png') });
+  await p.click('.primary'); await playing(); await p.click('#nav >> text=File'); assert.equal(await p.locator('.list .row').count(), 3);
+  assert.equal(await p.locator('.list .row.playing').count(), 1);
+  await p.click('#shuffle'); await p.click('#repeat'); await p.click('#next'); await playing();
+  await p.keyboard.press('Control+f'); await p.keyboard.press('Escape'); await p.locator('#scroll').focus(); await p.keyboard.press('Space');
+  assert.ok(await p.locator('#audio').evaluate((a) => a.paused));
+  await p.locator('#seek').evaluate((e) => { e.value = 700; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
+  const title = await t('now-title'); await app.close();
+  console.log('erreurs console :', errors);
+
+  fs.rmSync(path.join(music, 'zz.mp3'));
+  ({ app, p, errors } = await start()); await p.waitForTimeout(1500);
+  assert.equal(await t('now-title'), title); assert.match(await t('t-now'), /^0:4[12]$/);
+  assert.equal(await p.locator('.list .row').count(), 7);
+  await p.click('#playlists >> text=Soirée'); assert.match(await t('head'), /1 titre introuvable/);
+  await p.click('#play'); await playing(); assert.match(await t('t-now'), /^0:4/);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520)); await p.click('#nav >> text=Titres'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '6-petit.png') });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 860));
+  const bg = () => p.evaluate(() => document.body.style.getPropertyValue('--bg'));
+  await p.click('#nav-end button:last-child'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '7-parametres.png') });
+  for (const [n, c] of [['Bonbon', '#ffd6e6'], ['Néon', '#160a33'], ['Plein jour', '#ffffff']]) { await p.click(`.theme >> text=${n}`); assert.equal(await bg(), c); await p.click('#nav >> text=Titres'); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, `8-${n}.png`) }); await p.click('#nav-end button:last-child'); }
+  await p.click('.create'); const set = (id, v) => p.locator('#' + id).evaluate((e, x) => { e.value = x; e.dispatchEvent(new Event('input')); }, v);
+  await set('c-bg', '#102a43'); assert.equal(await bg(), '#102a43'); await p.click('text=Annuler'); assert.equal(await bg(), '#ffffff');
+  await p.click('.create'); await p.fill('#theme-name', 'Coucher de soleil'); await set('c-bg', '#2b0b3f'); await set('c-accent', '#ffb03a'); await p.click('.discs >> text=CD'); await set('r-radius', '14');
+  ff('-f', 'lavfi', '-i', 'gradients=s=1200x800:c0=0xff7a3d:c1=0x5a1f9c:d=1:x0=600:y0=800:x1=600:y1=0', '-frames:v', '1', path.join(tmp, 'fond.png'));
+  await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, path.join(tmp, 'fond.png'));
+  await p.click('text=Choisir une image'); await set('r-veil', '62'); await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, '9-createur.png') });
+  await p.click('text=Enregistrer'); await p.click('#nav >> text=Albums'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '9-perso.png') });
+  await app.close(); ({ app, p, errors } = await start()); assert.equal(await bg(), '#2b0b3f'); assert.match(await p.locator('#backdrop').evaluate((e) => e.style.backgroundImage), /fond/);
+  await p.click('#nav-end button:last-child'); await p.click('#follow'); await p.click('#nav >> text=Titres'); await song('Sel et brume').click(); await playing(); await p.waitForFunction(() => document.body.style.getPropertyValue('--bg') !== '#2b0b3f'); console.log('pochette :', await bg());
+  await p.click('#nav-end button:last-child'); await p.click('#follow'); assert.equal(await bg(), '#2b0b3f');
+  await p.click('.edit'); await p.click('.editor >> text=Supprimer'); assert.equal(await bg(), '#2a1526'); await p.click('#toast button'); assert.equal(await bg(), '#2b0b3f');
+  console.log('ok : thèmes, créateur, image, pochette, annuler');
+  await p.click('.settings li button'); await p.waitForTimeout(500); await p.click('#nav >> text=Titres'); await p.waitForFunction(() => /Ajoute ta musique/.test(document.getElementById('content').textContent));
+  assert.ok(fs.existsSync(path.join(music, 'Marées/1.mp3')));
+  await app.close(); console.log('erreurs console :', errors); console.log('ok : tout est retrouvé après redémarrage');
+  fs.rmSync(tmp, { recursive: true, force: true });
+})().catch((e) => { console.error('ÉCHEC', e); process.exit(1); });

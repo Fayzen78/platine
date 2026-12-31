@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://w.soundcloud.com">
+<title>Platine</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="backdrop"></div>
+<aside>
+  <div class="brand">Platine</div>
+  <nav id="nav" aria-label="Bibliothèque"></nav>
+  <div class="side-head"><h2>Playlists</h2><button id="new-playlist" class="icon" title="Nouvelle playlist" aria-label="Nouvelle playlist"></button></div>
+  <nav id="playlists" aria-label="Playlists"></nav>
+  <div id="update" role="status"></div>
+  <nav id="nav-end" aria-label="Réglages"></nav>
+</aside>
+<main>
+  <div class="top"><label class="search"><span id="search-icon"></span><input id="search" type="search" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off" spellcheck="false"></label></div>
+  <header id="head"></header>
+  <div id="sc-box" class="away"><iframe id="sc" title="Lecteur SoundCloud" allow="autoplay; encrypted-media" hidden></iframe></div>
+  <div id="cols"></div>
+  <div id="scroll" tabindex="-1"><div id="content"></div></div>
+</main>
+<footer>
+  <div class="disc" id="disc" aria-hidden="true"><div class="label" id="disc-label"></div></div>
+  <div class="now"><strong id="now-title">Rien en lecture</strong><span id="now-artist"></span></div>
+  <button id="now-fav" class="icon" hidden></button>
+  <div class="center">
+    <div class="buttons">
+      <button id="shuffle" class="icon"></button><button id="prev" class="icon" title="Précédent" aria-label="Précédent"></button>
+      <button id="play" class="play"></button>
+      <button id="next" class="icon" title="Suivant" aria-label="Suivant"></button><button id="repeat" class="icon"></button>
+    </div>
+    <div class="seek"><span id="t-now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau"><span id="t-end">0:00</span></div>
+  </div>
+  <button id="mute" class="icon"></button>
+  <input id="volume" type="range" min="0" max="100" aria-label="Volume">
+</footer>
+<div id="menu" role="menu" popover></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<audio id="audio" preload="auto"></audio>
+<script src="queue.js"></script>
+<script src="theme.js"></script>
+<script src="sound.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
