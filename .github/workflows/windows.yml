@@ -1,5 +1,5 @@
 name: Windows
-# À chaque envoi : teste l'appli sur Windows. Si la version de package.json est nouvelle, la publie.
+# À chaque envoi : teste l'appli sur Windows. Publie seulement si une personne lance le robot elle-même (Actions > Windows > Run workflow).
 on:
   push:
     branches: [main]
@@ -37,6 +37,7 @@ jobs:
         if: always()
         with: { name: captures, path: captures }
       - name: Publier si la version est nouvelle
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
