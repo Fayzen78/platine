@@ -97,23 +97,18 @@ function readAccess() {
 function unlock() { unlocked = true; setImmediate(() => win.webContents.reload()); return { ok: true }; }
 ipcMain.handle('unlock', (_e, key) => {
   if (unlocked) return { ok: true };
+  const owner = acces.readOwnerKey(PUBLIC_KEY, key);
+  if (owner) {
+    try { fs.writeFileSync(dataFile('secret.txt'), owner); } catch (e) { console.error(e); return { error: 'La clé est bonne, mais elle n’a pas pu être enregistrée. Vérifie l’espace disque.' }; }
+    secret = owner;
+    return unlock();
+  }
   if (!acces.checkKey(PUBLIC_KEY, code, key)) return { error: 'Cette clé ne marche pas sur ce PC. Vérifie que tu l’as copiée en entier, et qu’elle a été créée avec le code ci-dessus.' };
   try { writeJson(dataFile('cle.json'), { key }); } catch (e) { console.error(e); return { error: 'La clé est bonne, mais elle n’a pas pu être enregistrée. Vérifie l’espace disque.' }; }
   return unlock();
 });
-ipcMain.handle('open-secret', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Ouvrir le fichier secret', buttonLabel: 'Ouvrir', defaultPath: app.getPath('downloads'), properties: ['openFile'], filters: [{ name: 'Fichier secret', extensions: ['txt'] }] });
-  if (r.canceled) return {};
-  try {
-    if (fs.statSync(r.filePaths[0]).size > 10000) throw new Error('taille');
-    const s = fs.readFileSync(r.filePaths[0], 'utf8');
-    if (!acces.isOwner(PUBLIC_KEY, s)) throw new Error('autre fichier');
-    fs.writeFileSync(dataFile('secret.txt'), s); secret = s;
-  } catch { return { error: 'Ce n’est pas le fichier secret de Platine.' }; }
-  return unlock();
-});
 handle('make-key', (_e, text) => {
-  if (!secret) return { error: 'Il faut le fichier secret pour créer une clé.' };
+  if (!secret) return { error: 'Seul le owner peut créer des clés.' };
   const c = acces.cleanCode(text);
   if (!c) return { error: 'Ce code n’est pas complet. Il ressemble à ABCD-EFGH-JKLM.' };
   const key = acces.makeKey(secret, c);

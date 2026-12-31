@@ -513,15 +513,14 @@ function gate(code) {
     el('h1', {}, 'Entre ta clé d’accès'), el('p', {}, 'Platine s’ouvre avec une clé faite pour ton PC. Tu ne la tapes qu’une fois.'),
     el('ol', {},
       el('li', {}, el('b', {}, 'Envoie ce code à la personne qui te donne Platine'), el('div', { class: 'code' }, el('output', { id: 'gate-code' }, code), textButton('Copier le code', () => { api.copy(code); toast('Code copié'); }))),
-      el('li', {}, el('b', {}, 'Colle la clé qu’elle te renvoie'), el('form', { class: 'paste', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) attempt(() => api.unlock(input.value)); else input.focus(); } }, input, el('button', { class: 'primary' }, 'Ouvrir Platine')), problem)),
-    el('button', { class: 'text', id: 'gate-secret', onclick: () => attempt(api.openSecret) }, 'J’ai le fichier secret')), $('update'));
+      el('li', {}, el('b', {}, 'Colle la clé qu’elle te renvoie'), el('form', { class: 'paste', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) attempt(() => api.unlock(input.value)); else input.focus(); } }, input, el('button', { class: 'primary' }, 'Ouvrir Platine')), problem))), $('update'));
   for (const n of ['aside', 'main', 'footer']) document.querySelector(n).hidden = true;
   $('gate').hidden = false; input.focus();
 }
 function keySection() {
   if (!owner) return null;
   const input = el('input', { id: 'friend-code', 'aria-label': 'Code du PC de ton pote', placeholder: 'Son code, par exemple ABCD-EFGH-JKLM', autocomplete: 'off', spellcheck: 'false' }), out = el('div', { id: 'new-key', role: 'status' });
-  return el('section', {}, el('h2', {}, 'Clés d’accès'), el('p', {}, 'Ton pote installe Platine et t’envoie le code affiché. La clé créée ici ne marche que sur son PC.'),
+  return el('section', {}, el('h2', {}, 'Clés d’accès'), el('p', {}, 'Tu es le owner de Platine : toi seul peux créer des clés. Ton pote installe l’appli et t’envoie le code affiché. Sa clé ne marchera que sur son PC.'),
     el('form', { class: 'paste', onsubmit: async (e) => {
       e.preventDefault(); if (!input.value.trim()) return input.focus();
       const r = await api.makeKey(input.value);
@@ -535,7 +534,30 @@ function showUpdate() {
   const text = { available: 'Nouvelle mise à jour', downloading: `Téléchargement ${percent || 0} %`, ready: 'Platine redémarre...', failed: 'La mise à jour a échoué' }[status];
   $('update').replaceChildren(...(text ? [el('strong', {}, text), ...(status === 'available' ? [el('span', {}, `Platine ${version}`)] : []),
     ...(status === 'available' || status === 'failed' ? [el('button', { class: 'primary', onclick: () => api.installUpdate() }, status === 'failed' ? 'Réessayer' : 'Mettre à jour')] : [])] : []));
+  updateDialog();
 }
+/** Au lancement, la mise à jour est proposée au milieu de l'appli. Plus tard dans la journée, seulement dans le menu. */
+let updateAsked = false;
+function updateDialog() {
+  const d = $('update-dialog'), { status, version: v, percent } = update;
+  if (!d.open) {
+    if (status !== 'available' || updateAsked || performance.now() > 60000 || $('dialog').open || sessionStorage.getItem('plus-tard') === v) return;
+    updateAsked = true;
+  } else if (status === 'none') return d.close();
+  const install = (label) => el('button', { class: 'primary', onclick: () => api.installUpdate() }, label);
+  const later = textButton('Plus tard', () => d.close());
+  const [title, text, ...actions] = {
+    available: ['Nouvelle mise à jour', `Platine ${v} est là. Ta musique, tes playlists et tes réglages ne bougent pas.`, later, install('Mettre à jour')],
+    downloading: ['Téléchargement', `Platine redémarre toute seule à la fin. ${percent || 0} %`],
+    ready: ['Installation', 'Platine se ferme et revient dans un instant.'],
+    failed: ['La mise à jour a échoué', 'Regarde ta connexion internet, puis réessaie.', later, install('Réessayer')],
+  }[status];
+  const bar = el('div', { class: 'progress' }, el('i', { style: `width:${status === 'ready' ? 100 : percent || 0}%` }));
+  d.replaceChildren(el('h2', { id: 'update-title' }, title), el('p', {}, text), actions.length ? el('div', { class: 'actions' }, ...actions) : bar);
+  if (!d.open) d.showModal();
+  d.querySelector('.primary')?.focus();
+}
+$('update-dialog').addEventListener('close', () => sessionStorage.setItem('plus-tard', update.version || ''));
 const updateSection = () => el('section', {}, el('h2', {}, 'Platine'), el('p', {}, `Version ${version}.${update.status === 'off' ? '' : ' Les nouvelles versions sont proposées ici et dans le menu.'}`),
   update.status !== 'off' && el('div', { class: 'actions' }, el('button', { class: 'text', onclick: async (e) => {
     const b = e.currentTarget; b.disabled = true; const r = await api.checkUpdate(); b.disabled = false;
@@ -812,6 +834,7 @@ $('new-playlist').onclick = () => createPlaylist();
 $('search').addEventListener('input', () => { $('scroll').scrollTop = 0; render(); });
 addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').select(); return; }
+  if ($('update-dialog').open) return;
   if ($('dialog').open || e.target.matches('input:not([type=range])')) { if (e.key === 'Escape' && e.target.id === 'search') { $('search').value = ''; render(); } return; }
   if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); toggle(); }
   else if (e.ctrlKey && e.key === 'ArrowRight') { e.preventDefault(); next(); }

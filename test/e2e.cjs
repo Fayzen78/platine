@@ -1,7 +1,7 @@
 // Test de l'appli complète : xvfb-run node test/e2e.cjs [exécutable]
 const { _electron } = require('playwright');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { execFileSync } = require('node:child_process'); const cle = require('./cle.cjs'), { newPair, makeKey, checkKey } = require('../lib/acces.js');
+const { execFileSync } = require('node:child_process'); const cle = require('./cle.cjs'), { newPair, makeKey, checkKey, ownerKey } = require('../lib/acces.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-e2e-')), music = path.join(tmp, 'Musique'), data = path.join(tmp, 'data');
 const shots = process.env.SHOTS || tmp;
 const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
@@ -113,16 +113,23 @@ const start = async (first) => {
   await p.click('.settings li button'); await p.waitForTimeout(500); await p.click('#nav >> text=Titres'); await p.waitForFunction(() => /Ajoute ta musique/.test(document.getElementById('content').textContent));
   assert.ok(fs.existsSync(path.join(music, 'Marées/1.mp3')));
   await app.close(); console.log('erreurs console :', errors); console.log('ok : tout est retrouvé après redémarrage');
-  // Propriétaire : le fichier secret ouvre l'appli et permet de créer des clés.
+  // Owner : sa clé ouvre l'appli et permet de créer des clés.
   fs.rmSync(path.join(data, 'cle.json')); ({ app, p, errors } = await start(true));
-  const pick = async (name, text) => { const file = path.join(tmp, name); fs.writeFileSync(file, text); await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, file); await p.click('#gate-secret'); };
-  await pick('faux.txt', newPair().secret); await p.waitForSelector('#gate .problem:not(:empty)');
-  await pick('vrai.txt', cle.pair.secret); await p.waitForSelector('#nav button'); await p.waitForSelector('#playlists >> text=Soirée');
+  await p.fill('#gate-key', ownerKey(newPair().secret)); await p.click('#gate .primary'); await p.waitForSelector('#gate .problem:not(:empty)');
+  await p.fill('#gate-key', ownerKey(cle.pair.secret)); await p.click('#gate .primary'); await p.waitForSelector('#nav button'); await p.waitForSelector('#playlists >> text=Soirée');
+  // Mise à jour proposée au milieu de l'appli.
+  const tell = (u) => app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].webContents.send('update', x), u), box = p.locator('#update-dialog');
+  await tell({ status: 'available', version: '9.0.0' }); await box.waitFor(); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, '9-mise-a-jour.png') });
+  const mid = await box.evaluate((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2 - innerWidth / 2, b.y + b.height / 2 - innerHeight / 2]; }); assert.ok(mid.every((v) => Math.abs(v) < 2), String(mid));
+  await tell({ status: 'downloading', version: '9.0.0', percent: 40 }); assert.match(await box.innerText(), /40 %/); await p.screenshot({ path: path.join(shots, '9-telechargement.png') });
+  await tell({ status: 'failed', version: '9.0.0' }); assert.match(await box.innerText(), /échoué/); await box.locator('text=Plus tard').click(); assert.equal(await box.isVisible(), false);
+  await tell({ status: 'available', version: '9.0.0' }); await p.waitForTimeout(150); assert.equal(await box.isVisible(), false); assert.ok(await p.locator('#update .primary').isVisible());
+  await tell({ status: 'none' }); console.log('ok : clé owner, mise à jour au milieu');
   await p.click('#nav-end button:last-child'); await p.fill('#friend-code', 'abcd efgh jklm'); await p.click('text=Créer la clé'); await p.waitForSelector('#new-key code');
   assert.ok(checkKey(cle.pair.cle, 'ABCD-EFGH-JKLM', await p.locator('#new-key code').innerText()));
   await p.locator('#new-key').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(shots, '9-cles.png') });
   // Le dossier vient d'être retiré : seuls les morceaux introuvables sont attendus.
   assert.deepEqual(errors.filter((e) => !e.includes('platine://app/media/')), []); await app.close();
-  console.log('ok : fichier secret, création de clés');
+  console.log('ok : création de clés');
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch((e) => { console.error('ÉCHEC', e); process.exit(1); });

@@ -107,6 +107,8 @@ dialog::backdrop{background:#120a11b3}
 dialog h2{font-size:23px;margin-bottom:14px}
 dialog input{width:100%;height:42px;padding:0 12px;border:0;border-radius:6px;background:var(--bg)}
 dialog .actions{justify-content:flex-end;margin-top:18px}
+#update-dialog{padding:30px;width:min(440px,90vw)}#update-dialog h2{font-size:28px;letter-spacing:-.02em;margin-bottom:8px}#update-dialog p{margin:0;color:var(--soft)}#update-dialog .actions{margin-top:26px}
+.progress{height:6px;margin-top:26px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--ink) 20%,transparent)}.progress i{display:block;height:100%;background:var(--accent)}
 dialog ul{list-style:none;margin:0;padding:0;max-height:40vh;overflow:auto}
 dialog li{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:4px 0}
 dialog li span{overflow-wrap:anywhere;user-select:text}
@@ -203,7 +205,7 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 .gate-body b{font-weight:600}
 .code{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:6px}
 .code output{font-size:28px;font-weight:700;letter-spacing:.03em;user-select:text;white-space:nowrap}
-#gate-secret{margin-left:-10px}#gate #update{width:min(560px,100%);flex:none}
+#gate #update{width:min(560px,100%);flex:none}
 .gate-body .problem,.problem{color:var(--star);margin:10px 0 0}
 #new-key{margin-top:14px}
 #new-key code{display:block;font:inherit;overflow-wrap:anywhere;user-select:text;background:var(--lift);border-radius:var(--r);padding:12px 14px;margin:8px 0}
