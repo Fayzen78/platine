@@ -3,6 +3,7 @@ const { _electron } = require('playwright'); const fs = require('node:fs'), os =
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-v-'));
 const tracks = Array.from({ length: 20000 }, (_, i) => { const a = i % 700, b = Math.floor(i / 11); return { id: crypto.createHash('sha1').update('' + i).digest('hex'), path: `/absent/${i}.mp3`, mtime: 1, size: 1, title: `Morceau ${(i * 7919) % 20011} été`, artist: `Artiste ${a}`, albumArtist: '', album: `Album ${b}`, year: 2000, no: i % 11 + 1, disc: 1, duration: 200, cover: null }; });
 fs.writeFileSync(path.join(data, 'bibliotheque.json'), JSON.stringify({ version: 2, folders: ['/absent'], tracks }));
+require('./cle.cjs').seed(data);
 (async () => {
   const t0 = Date.now();
   const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')], env: { ...process.env, PLATINE_DATA: data } });

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, protocol, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,6 +8,7 @@ const { readJson, writeJson } = require('./lib/store.js');
 const soundcloud = require('./lib/soundcloud.js');
 const { createUpdater } = require('./lib/updater.js');
 const { serveFile } = require('./lib/serve.js');
+const acces = require('./lib/acces.js');
 
 if (process.env.PLATINE_DATA) app.setPath('userData', process.env.PLATINE_DATA);
 app.setAppUserModelId('fr.platine.lecteur');
@@ -16,6 +17,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'platine', privileges: { standar
 const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/;
 const UI = path.join(__dirname, 'renderer');
 let win, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
+// Les tests ont leur propre clé, mais seulement hors de l'appli construite.
+const PUBLIC_KEY = (!app.isPackaged && process.env.PLATINE_CLE) || require('./package.json').cle;
+let code = '', unlocked = false, secret = null;
 const dataFile = (name) => path.join(app.getPath('userData'), name);
 
 const publicLibrary = () => ({
@@ -65,6 +69,7 @@ async function thumbnail(name) {
 async function handleRequest(request) {
   const url = new URL(request.url);
   const [, kind, name] = decodeURIComponent(url.pathname).split('/');
+  if (!unlocked && ['media', 'thumb', 'cover', 'fond'].includes(kind)) return new Response('Fermé', { status: 403 });
   if (kind === 'media') {
     const track = byId.get(name);
     return track ? serveFile(track.path, request.headers.get('range')) : new Response('Introuvable', { status: 404 });
@@ -77,13 +82,49 @@ async function handleRequest(request) {
 }
 
 function saveState(state) {
-  if (!state || typeof state !== 'object') return;
+  if (!unlocked || !state || typeof state !== 'object') return;
   try { writeJson(dataFile('etat.json'), state); } catch (e) { console.error(e); send('problem', 'Tes playlists n’ont pas pu être enregistrées. Vérifie l’espace disque.'); }
 }
 
-ipcMain.handle('start', () => ({ version: app.getVersion(), update: updater.state(), library: publicLibrary(), state: readJson(dataFile('etat.json'), {}) }));
-ipcMain.handle('rescan', () => rescan());
-ipcMain.handle('add-folder', async () => {
+// ---- Clé d'accès ----
+/** Comme ipcMain.handle, mais refuse tout tant que l'appli n'est pas ouverte. */
+const handle = (channel, fn) => ipcMain.handle(channel, (...a) => { if (!unlocked) throw new Error('Clé d’accès manquante'); return fn(...a); });
+function readAccess() {
+  code = acces.deviceCode(app.getPath('userData'));
+  try { const s = fs.readFileSync(dataFile('secret.txt'), 'utf8'); if (acces.isOwner(PUBLIC_KEY, s)) secret = s; } catch { /* pas le propriétaire */ }
+  unlocked = !!secret || acces.checkKey(PUBLIC_KEY, code, readJson(dataFile('cle.json'), {})?.key);
+}
+function unlock() { unlocked = true; setImmediate(() => win.webContents.reload()); return { ok: true }; }
+ipcMain.handle('unlock', (_e, key) => {
+  if (unlocked) return { ok: true };
+  if (!acces.checkKey(PUBLIC_KEY, code, key)) return { error: 'Cette clé ne marche pas sur ce PC. Vérifie que tu l’as copiée en entier, et qu’elle a été créée avec le code ci-dessus.' };
+  try { writeJson(dataFile('cle.json'), { key }); } catch (e) { console.error(e); return { error: 'La clé est bonne, mais elle n’a pas pu être enregistrée. Vérifie l’espace disque.' }; }
+  return unlock();
+});
+ipcMain.handle('open-secret', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Ouvrir le fichier secret', buttonLabel: 'Ouvrir', defaultPath: app.getPath('downloads'), properties: ['openFile'], filters: [{ name: 'Fichier secret', extensions: ['txt'] }] });
+  if (r.canceled) return {};
+  try {
+    if (fs.statSync(r.filePaths[0]).size > 10000) throw new Error('taille');
+    const s = fs.readFileSync(r.filePaths[0], 'utf8');
+    if (!acces.isOwner(PUBLIC_KEY, s)) throw new Error('autre fichier');
+    fs.writeFileSync(dataFile('secret.txt'), s); secret = s;
+  } catch { return { error: 'Ce n’est pas le fichier secret de Platine.' }; }
+  return unlock();
+});
+handle('make-key', (_e, text) => {
+  if (!secret) return { error: 'Il faut le fichier secret pour créer une clé.' };
+  const c = acces.cleanCode(text);
+  if (!c) return { error: 'Ce code n’est pas complet. Il ressemble à ABCD-EFGH-JKLM.' };
+  const key = acces.makeKey(secret, c);
+  clipboard.writeText(key);
+  return { code: c, key };
+});
+ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text).slice(0, 1000)));
+
+ipcMain.handle('start', () => (!unlocked ? { locked: true, code, version: app.getVersion(), update: updater.state() } : { owner: !!secret, version: app.getVersion(), update: updater.state(), library: publicLibrary(), state: readJson(dataFile('etat.json'), {}) }));
+handle('rescan', () => rescan());
+handle('add-folder', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Choisir un dossier de musique', buttonLabel: 'Ajouter ce dossier',
     defaultPath: app.getPath('music'), properties: ['openDirectory', 'multiSelections'],
@@ -93,14 +134,14 @@ ipcMain.handle('add-folder', async () => {
   await rescan();
   return true;
 });
-ipcMain.handle('remove-folder', async (_e, folder) => { library.folders = library.folders.filter((f) => f !== folder); await rescan(); });
-ipcMain.handle('reveal', (_e, id) => {
+handle('remove-folder', async (_e, folder) => { library.folders = library.folders.filter((f) => f !== folder); await rescan(); });
+handle('reveal', (_e, id) => {
   const t = byId.get(id);
   if (!t || !fs.existsSync(t.path)) return false;
   shell.showItemInFolder(t.path);
   return true;
 });
-ipcMain.handle('choose-image', async () => {
+handle('choose-image', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Choisir une image de fond', buttonLabel: 'Utiliser cette image', defaultPath: app.getPath('pictures'),
     properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
@@ -128,7 +169,7 @@ function expandLink(url) {
     req.end();
   });
 }
-ipcMain.handle('soundcloud', async (_e, link) => {
+handle('soundcloud', async (_e, link) => {
   try {
     const { image, ...item } = await soundcloud.resolve(link, (u, o) => net.fetch(u, o), expandLink);
     item.cover = null;
@@ -195,6 +236,7 @@ else {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    readAccess();
     coverDir = dataFile('pochettes');
     imageDir = dataFile('fonds');
     thumbDir = dataFile('vignettes');
@@ -202,6 +244,6 @@ else {
     updater = createUpdater((s) => send('update', s));
     protocol.handle('platine', handleRequest);
     createWindow();
-    win.webContents.once('did-finish-load', () => { if (library.folders.length) rescan(); });
+    win.webContents.on('did-finish-load', () => { if (unlocked && library.folders.length) rescan(); });
   });
 }

@@ -1,7 +1,7 @@
 // Test de l'appli complète : xvfb-run node test/e2e.cjs [exécutable]
 const { _electron } = require('playwright');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process'); const cle = require('./cle.cjs'), { newPair, makeKey, checkKey } = require('../lib/acces.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-e2e-')), music = path.join(tmp, 'Musique'), data = path.join(tmp, 'data');
 const shots = process.env.SHOTS || tmp;
 const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
@@ -12,11 +12,11 @@ const make = (file, title, artist, album, no, secs, art) => {
   else ff('-f', 'lavfi', '-i', `sine=f=${200 + no * 60}:d=${secs}`, ...meta, out);
 };
 const args = process.argv[2] ? { executablePath: process.argv[2], args: ['--no-sandbox'] } : { executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')] };
-const start = async () => {
+const start = async (first) => {
   const app = await _electron.launch({ ...args, env: { ...process.env, PLATINE_DATA: data } });
   const p = await app.firstWindow(); const errors = [];
-  p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.waitForSelector('#nav button'); return { app, p, errors };
+  p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text() + ' ' + m.location().url); });
+  await p.waitForSelector(first ? '#gate-key' : '#nav button'); return { app, p, errors };
 };
 (async () => {
   const g = (a, b) => `gradients=c0=${a}:c1=${b}`;
@@ -29,7 +29,21 @@ const start = async () => {
   make('zz.mp3', 'Zèbre', 'Éloi', 'Carnets', 2, 60, g('0xd1495b', '0xedae49'));
   fs.writeFileSync(path.join(music, 'abîmé.mp3'), 'pas du son');
 
-  let { app, p, errors } = await start();
+  let { app, p, errors } = await start(true);
+  // Sans clé, rien ne s'ouvre : ni l'écran, ni ce qu'il y a derrière.
+  const code = await p.locator('#gate-code').innerText(), good = makeKey(cle.pair.secret, code);
+  assert.ok(await p.evaluate(() => window.platine.addFolder().then(() => false, () => true)));
+  assert.equal(await p.evaluate(() => window.platine.start().then((s) => 'library' in s)), false);
+  assert.equal(await p.locator('aside').isVisible(), false); await p.screenshot({ path: path.join(shots, '0-cle.png') });
+  for (const k of ['bonjour', makeKey(newPair().secret, code), makeKey(cle.pair.secret, code === 'AAAA-AAAA-AAAA' ? 'BBBB-BBBB-BBBB' : 'AAAA-AAAA-AAAA')]) {
+    await p.fill('#gate-key', k); await p.click('#gate .primary'); await p.waitForSelector('#gate .problem:not(:empty)'); assert.ok(await p.locator('#gate').isVisible());
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(440, 620)); await p.waitForTimeout(250);
+  assert.ok(await p.evaluate(() => document.getElementById('gate').scrollWidth <= innerWidth)); await p.screenshot({ path: path.join(shots, '0-cle-petite.png') });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 760));
+  await p.fill('#gate-key', good); await p.click('#gate .primary'); await p.waitForSelector('#nav button');
+  await p.click('#nav-end button:last-child'); assert.equal(await p.locator('#friend-code').count(), 0); await p.click('#nav button:first-child');
+  console.log('ok : clé demandée, mauvaises clés refusées');
   const t = (id) => p.locator('#' + id).innerText();
   const song = (n) => p.locator('.list .song', { hasText: n });
   assert.match(await t('content'), /Ajoute ta musique/); await p.screenshot({ path: path.join(shots, '1-vide.png') });
@@ -99,5 +113,16 @@ const start = async () => {
   await p.click('.settings li button'); await p.waitForTimeout(500); await p.click('#nav >> text=Titres'); await p.waitForFunction(() => /Ajoute ta musique/.test(document.getElementById('content').textContent));
   assert.ok(fs.existsSync(path.join(music, 'Marées/1.mp3')));
   await app.close(); console.log('erreurs console :', errors); console.log('ok : tout est retrouvé après redémarrage');
+  // Propriétaire : le fichier secret ouvre l'appli et permet de créer des clés.
+  fs.rmSync(path.join(data, 'cle.json')); ({ app, p, errors } = await start(true));
+  const pick = async (name, text) => { const file = path.join(tmp, name); fs.writeFileSync(file, text); await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, file); await p.click('#gate-secret'); };
+  await pick('faux.txt', newPair().secret); await p.waitForSelector('#gate .problem:not(:empty)');
+  await pick('vrai.txt', cle.pair.secret); await p.waitForSelector('#nav button'); await p.waitForSelector('#playlists >> text=Soirée');
+  await p.click('#nav-end button:last-child'); await p.fill('#friend-code', 'abcd efgh jklm'); await p.click('text=Créer la clé'); await p.waitForSelector('#new-key code');
+  assert.ok(checkKey(cle.pair.cle, 'ABCD-EFGH-JKLM', await p.locator('#new-key code').innerText()));
+  await p.locator('#new-key').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(shots, '9-cles.png') });
+  // Le dossier vient d'être retiré : seuls les morceaux introuvables sont attendus.
+  assert.deepEqual(errors.filter((e) => !e.includes('platine://app/media/')), []); await app.close();
+  console.log('ok : fichier secret, création de clés');
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch((e) => { console.error('ÉCHEC', e); process.exit(1); });

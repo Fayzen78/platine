@@ -1,10 +1,11 @@
 {
   "name": "platine",
   "productName": "Platine",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Lecteur de musique pour Windows",
   "author": "Platine",
   "main": "main.js",
+  "cle": "MCowBQYDK2VwAyEAOcPVpJG9y7ZEx5V5IS6e1Oo6Lyt3eU2M2PgERE1qpgE=",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",

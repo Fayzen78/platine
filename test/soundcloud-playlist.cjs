@@ -2,6 +2,7 @@
 const { _electron } = require('playwright'); const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'); const { execFileSync } = require('node:child_process');
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-mix-')), M = path.join(D, 'm'); fs.mkdirSync(M);
 execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=6', '-metadata', 'title=Local', path.join(M, 'l.mp3')]);
+require('./cle.cjs').seed(path.join(D, 'd'));
 const go = async () => { const app = await _electron.launch({ executablePath: process.env.APPLI || require('electron'), args: ['--no-sandbox', ...(process.env.APPLI ? [] : [path.join(__dirname, '..')])], env: { ...process.env, PLATINE_DATA: path.join(D, 'd') } }); const p = await app.firstWindow(); p.setDefaultTimeout(12000); p.on('pageerror', (e) => console.log('ERREUR', e.message)); await p.waitForSelector('#nav button'); return { app, p }; };
 const T = (p, i) => p.locator('#' + i).innerText();
 const plays = (p, re) => p.waitForFunction((r) => new RegExp(r).test(document.getElementById('now-title').textContent) && document.getElementById('t-now').textContent > '0:00', re, { timeout: 20000 });

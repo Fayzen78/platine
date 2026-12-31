@@ -72,7 +72,7 @@ let themes = [], themeId = 'platine', followCover = false, draft = null;
 let links = [];
 const sc = { on: false, item: null, id: null, loaded: false, ready: false, playing: false, pos: 0, startAt: 0, dur: 0, title: '', artist: '', index: 0, count: 1, timer: 0 };
 const sound = new Sound(audio);
-let tone = { preset: 'platine', bands: PRESETS.platine.bands.slice(), level: true }, levels = {}, update = { status: 'off' }, version = '';
+let tone = { preset: 'platine', bands: PRESETS.platine.bands.slice(), level: true }, levels = {}, update = { status: 'off' }, version = '', owner = false;
 let failures = 0, seeking = false, saveTimer;
 
 const artistOf = (t) => t.artist || 'Artiste inconnu';
@@ -206,7 +206,7 @@ function settings() {
     t.id === activeTheme().id && el('button', { class: 'edit', onclick: () => editTheme(t) }, themes.some((m) => m.id === t.id) ? 'Modifier' : 'Personnaliser')));
   const follow = el('input', { id: 'follow', type: 'checkbox', role: 'switch', onchange: (e) => { followCover = e.target.checked; save(); applyTheme(); } });
   follow.checked = followCover;
-  $('content').replaceChildren(el('div', { class: 'settings' },
+  $('content').replaceChildren(el('div', { class: 'settings' }, ...[
     el('section', {}, el('h2', {}, 'Thème'), el('p', {}, 'Choisis un thème, ou invente le tien.'),
       el('div', { class: 'themes' }, ...list, el('div', {}, el('button', { class: 'create', onclick: () => editTheme({ ...activeTheme(), id: '' }) }, icon('plus'), 'Créer mon thème')))),
     el('section', {}, el('label', { class: 'switch' }, follow, el('span', {}, el('strong', {}, 'Suivre les couleurs de la pochette'), 'L’appli change de couleurs à chaque album.'))),
@@ -215,7 +215,7 @@ function settings() {
       el('ul', {}, ...lib.folders.map((f) => el('li', {},
         el('span', {}, f, lib.unavailable.includes(f) && el('small', {}, 'Introuvable pour le moment. Rebranche le disque puis actualise.')),
         iconButton('close', `Retirer ${f} de Platine`, () => api.removeFolder(f))))),
-      el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: () => api.addFolder() }, 'Ajouter un dossier'), lib.folders.length > 0 && textButton('Actualiser', () => api.rescan()))), updateSection()));
+      el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: () => api.addFolder() }, 'Ajouter un dossier'), lib.folders.length > 0 && textButton('Actualiser', () => api.rescan()))), keySection(), updateSection()].filter(Boolean)));
 }
 function editor() {
   if ($('content').querySelector('.editor')) return; // ne pas couper un réglage en cours
@@ -502,6 +502,31 @@ function soundSection() {
     presets, eq,
     el('label', { class: 'switch' }, level, el('span', {}, el('strong', {}, 'Même volume pour tous les morceaux'), 'Plus besoin de toucher au volume entre deux titres.')),
     el('p', { class: 'note' }, (q ? `Morceau en cours : ${q}. ` : '') + 'Ces réglages agissent sur tes fichiers, pas sur SoundCloud.'));
+}
+
+// ---- Clé d'accès ----
+function gate(code) {
+  const problem = el('p', { class: 'problem', role: 'alert' });
+  const input = el('input', { id: 'gate-key', 'aria-label': 'Clé d’accès', placeholder: 'PLATINE-...', autocomplete: 'off', spellcheck: 'false', oninput: () => problem.replaceChildren() });
+  const attempt = async (run) => { const r = await run(); if (r.error) { problem.replaceChildren(r.error); input.select(); } };
+  $('gate').replaceChildren(el('div', { class: 'gate-top' }), el('div', { class: 'gate-body' },
+    el('h1', {}, 'Entre ta clé d’accès'), el('p', {}, 'Platine s’ouvre avec une clé faite pour ton PC. Tu ne la tapes qu’une fois.'),
+    el('ol', {},
+      el('li', {}, el('b', {}, 'Envoie ce code à la personne qui te donne Platine'), el('div', { class: 'code' }, el('output', { id: 'gate-code' }, code), textButton('Copier le code', () => { api.copy(code); toast('Code copié'); }))),
+      el('li', {}, el('b', {}, 'Colle la clé qu’elle te renvoie'), el('form', { class: 'paste', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) attempt(() => api.unlock(input.value)); else input.focus(); } }, input, el('button', { class: 'primary' }, 'Ouvrir Platine')), problem)),
+    el('button', { class: 'text', id: 'gate-secret', onclick: () => attempt(api.openSecret) }, 'J’ai le fichier secret')), $('update'));
+  for (const n of ['aside', 'main', 'footer']) document.querySelector(n).hidden = true;
+  $('gate').hidden = false; input.focus();
+}
+function keySection() {
+  if (!owner) return null;
+  const input = el('input', { id: 'friend-code', 'aria-label': 'Code du PC de ton pote', placeholder: 'Son code, par exemple ABCD-EFGH-JKLM', autocomplete: 'off', spellcheck: 'false' }), out = el('div', { id: 'new-key', role: 'status' });
+  return el('section', {}, el('h2', {}, 'Clés d’accès'), el('p', {}, 'Ton pote installe Platine et t’envoie le code affiché. La clé créée ici ne marche que sur son PC.'),
+    el('form', { class: 'paste', onsubmit: async (e) => {
+      e.preventDefault(); if (!input.value.trim()) return input.focus();
+      const r = await api.makeKey(input.value);
+      out.replaceChildren(r.error ? el('p', { class: 'problem' }, r.error) : el('div', {}, el('p', {}, `Clé pour ${r.code}, déjà copiée. Colle-la dans un message à ton pote.`), el('code', {}, r.key), textButton('Copier la clé', () => { api.copy(r.key); toast('Clé copiée'); })));
+    } }, input, el('button', { class: 'primary' }, 'Créer la clé')), out);
 }
 
 // ---- Mise à jour ----
@@ -796,7 +821,8 @@ for (const n of ['dragover', 'drop']) addEventListener(n, (e) => e.preventDefaul
 
 (async () => {
   const { library, state, ...info } = await api.start();
-  version = info.version; update = info.update;
+  version = info.version; update = info.update; owner = !!info.owner;
+  if (info.locked) { applyTheme(); gate(info.code); api.onUpdate((u) => { update = u; showUpdate(); }); return showUpdate(); }
   favorites = new Set(Array.isArray(state.favorites) ? state.favorites : []);
   playlists = (Array.isArray(state.playlists) ? state.playlists : []).filter((p) => p && p.id && Array.isArray(p.tracks));
   themes = (Array.isArray(state.themes) ? state.themes : []).filter((t) => t && t.id).map(cleanTheme);

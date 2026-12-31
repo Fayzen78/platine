@@ -3,6 +3,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, data) => fn(data));
 contextBridge.exposeInMainWorld('platine', {
   start: () => ipcRenderer.invoke('start'),
+  unlock: (key) => ipcRenderer.invoke('unlock', key),
+  openSecret: () => ipcRenderer.invoke('open-secret'),
+  makeKey: (code) => ipcRenderer.invoke('make-key', code),
+  copy: (text) => ipcRenderer.send('copy', text),
   rescan: () => ipcRenderer.invoke('rescan'),
   addFolder: () => ipcRenderer.invoke('add-folder'),
   removeFolder: (f) => ipcRenderer.invoke('remove-folder', f),

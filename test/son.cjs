@@ -3,6 +3,7 @@ const { _electron } = require('playwright'); const assert = require('node:assert
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-son-')), M = path.join(D, 'm'); fs.mkdirSync(M);
 const src = { fort: 'anoisesrc=c=pink:a=0.9:d=20:r=44100', doux: 'anoisesrc=c=pink:a=0.05:d=20:r=44100', grave: 'sine=f=60:d=20:r=44100,volume=6dB' };
 for (const [n, f] of Object.entries(src)) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', f, '-ac', '2', path.join(M, n + '.flac')]);
+require('./cle.cjs').seed(path.join(D, 'd'));
 (async () => {
   const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')], env: { ...process.env, PLATINE_DATA: path.join(D, 'd') } });
   const p = await app.firstWindow(); p.setDefaultTimeout(10000); p.on('pageerror', (e) => console.log('ERREUR', e.message));

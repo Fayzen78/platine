@@ -2,6 +2,7 @@
 const { _electron } = require('playwright');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'platine-sc-'));
+require('./cle.cjs').seed(data);
 (async () => {
   const app = await _electron.launch({ executablePath: process.env.APPLI || require('electron'), args: ['--no-sandbox', ...(process.env.APPLI ? [] : [path.join(__dirname, '..')])], env: { ...process.env, PLATINE_DATA: data } });
   const p = await app.firstWindow();
