@@ -26,9 +26,9 @@ jobs:
       - name: Construire deux versions d'essai
         run: |
           mkdir captures
-          node -e "const c=require('./package.json').build; c.publish={provider:'generic',url:'http://127.0.0.1:8765'}; require('fs').writeFileSync('essai.json',JSON.stringify(c))"
-          npx electron-builder --win nsis --x64 --publish never --config essai.json -c.directories.output=essai1
-          npx electron-builder --win nsis --x64 --publish never --config essai.json -c.directories.output=essai2 -c.extraMetadata.version=99.0.0
+          node tools/essais.js
+          npx electron-builder --win nsis --x64 --publish never --config essai1.json
+          npx electron-builder --win nsis --x64 --publish never --config essai2.json
       - name: Tester l'appli
         run: node test/e2e.cjs essai1/win-unpacked/Platine.exe
       - name: Installer puis mettre à jour en un clic
