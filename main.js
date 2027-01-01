@@ -14,7 +14,7 @@ if (process.env.PLATINE_DATA) app.setPath('userData', process.env.PLATINE_DATA);
 app.setAppUserModelId('fr.platine.lecteur');
 protocol.registerSchemesAsPrivileged([{ scheme: 'platine', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/;
+const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/, BACKDROP = /^[0-9a-f]{40}\.(jpg|png|webp|gif|mp4|webm)$/;
 const UI = path.join(__dirname, 'renderer');
 let win, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
 // Les tests ont leur propre clé, mais seulement hors de l'appli construite.
@@ -76,7 +76,7 @@ async function handleRequest(request) {
   }
   if (kind === 'thumb' && IMAGE.test(name)) return serveFile(await thumbnail(name));
   if (kind === 'cover' && IMAGE.test(name)) return serveFile(path.join(coverDir, name));
-  if (kind === 'fond' && IMAGE.test(name)) return serveFile(path.join(imageDir, name));
+  if (kind === 'fond' && BACKDROP.test(name)) return serveFile(path.join(imageDir, name), request.headers.get('range'));
   if (/^[\w-]+\.(html|css|js|woff2)$/.test(kind) && name === undefined) return serveFile(path.join(UI, kind));
   return new Response('Introuvable', { status: 404 });
 }
@@ -138,19 +138,22 @@ handle('reveal', (_e, id) => {
 });
 handle('choose-image', async () => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Choisir une image de fond', buttonLabel: 'Utiliser cette image', defaultPath: app.getPath('pictures'),
-    properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
+    title: 'Choisir une image ou une vidéo de fond', buttonLabel: 'Utiliser ce fichier', defaultPath: app.getPath('pictures'),
+    properties: ['openFile'], filters: [{ name: 'Images et vidéos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'webm'] }],
   });
   if (r.canceled) return null;
+  const from = r.filePaths[0];
   try {
-    // Copiée dans les données de l'appli : le thème survit si l'original est déplacé.
-    const bytes = fs.readFileSync(r.filePaths[0]);
-    const name = crypto.createHash('sha1').update(bytes).digest('hex') + path.extname(r.filePaths[0]).toLowerCase().replace('.jpeg', '.jpg');
-    if (!IMAGE.test(name)) throw new Error('format');
-    fs.mkdirSync(imageDir, { recursive: true });
-    fs.writeFileSync(path.join(imageDir, name), bytes);
+    if ((await fs.promises.stat(from)).size > 500e6) { send('problem', 'Ce fichier est trop lourd. Choisis-en un de moins de 500 Mo.'); return null; }
+    // Copié dans les données de l'appli : le thème survit si l'original est déplacé.
+    const hash = crypto.createHash('sha1');
+    for await (const part of fs.createReadStream(from)) hash.update(part);
+    const name = hash.digest('hex') + path.extname(from).toLowerCase().replace('.jpeg', '.jpg');
+    if (!BACKDROP.test(name)) throw new Error('format');
+    await fs.promises.mkdir(imageDir, { recursive: true });
+    await fs.promises.copyFile(from, path.join(imageDir, name));
     return name;
-  } catch (e) { console.error(e); send('problem', 'Cette image n’a pas pu être ouverte.'); return null; }
+  } catch (e) { console.error(e); send('problem', 'Ce fichier n’a pas pu être ouvert.'); return null; }
 });
 /** Adresse vers laquelle un lien court redirige. net.fetch ne la donne pas (res.url reste vide). */
 function expandLink(url) {

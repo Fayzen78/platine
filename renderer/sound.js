@@ -62,6 +62,15 @@ class Sound {
     this.pre = this.ctx.createGain();
     this.filters = BANDS.map((f, i) => new BiquadFilterNode(this.ctx, { type: i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking', frequency: f, Q: 1.41 }));
     [this.ctx.createMediaElementSource(this.audio), this.pre, ...this.filters, this.ctx.destination].reduce((a, b) => (a.connect(b), b));
+    // Écoute seule, pour les thèmes qui bougent avec la musique : ne change rien au son.
+    this.ear = new AnalyserNode(this.ctx, { fftSize: 2048, smoothingTimeConstant: 0.72 }); this.filters.at(-1).connect(this.ear); this.bins = new Uint8Array(this.ear.frequencyBinCount);
+  }
+  /** 32 niveaux de 0 à 1, des graves aux aigus ; null si rien ne joue par ici. */
+  levels() {
+    if (!this.ear || this.audio.paused) return null;
+    this.ear.getByteFrequencyData(this.bins);
+    const hz = this.ctx.sampleRate / this.ear.fftSize;
+    return Float32Array.from({ length: 32 }, (_, i) => { const from = Math.floor((35 * 380 ** (i / 32)) / hz), to = Math.max(from + 1, Math.floor((35 * 380 ** ((i + 1) / 32)) / hz)); let m = 0; for (let k = from; k < to; k++) m = Math.max(m, this.bins[k]); return (m / 255) ** 1.6; });
   }
   /** Plus forte hausse de tout l'égaliseur, en dB. On baisse d'autant pour ne jamais saturer. */
   boost() {

@@ -108,6 +108,7 @@ dialog h2{font-size:23px;margin-bottom:14px}
 dialog input{width:100%;height:42px;padding:0 12px;border:0;border-radius:6px;background:var(--bg)}
 dialog .actions{justify-content:flex-end;margin-top:18px}
 #update-dialog{padding:30px;width:min(440px,90vw)}#update-dialog h2{font-size:28px;letter-spacing:-.02em;margin-bottom:8px}#update-dialog p{margin:0;color:var(--soft)}#update-dialog .actions{margin-top:26px}
+#update-dialog .news{list-style:disc;margin:18px 0 0;padding-left:20px}#update-dialog .news li{display:list-item;padding:3px 0}#update-dialog .news li::marker{color:var(--accenttext)}
 .progress{height:6px;margin-top:26px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--ink) 20%,transparent)}.progress i{display:block;height:100%;background:var(--accent)}
 dialog ul{list-style:none;margin:0;padding:0;max-height:40vh;overflow:auto}
 dialog li{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:4px 0}
@@ -195,6 +196,12 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 .discs input:checked~i{outline:3px solid var(--accenttext);outline-offset:3px}.discs input:checked~span{color:var(--ink)}
 .discs input:focus-visible~i{outline:3px solid var(--star);outline-offset:3px}.discs input{position:absolute;opacity:0}
 .editor .actions{margin:0}
+#scene,#clip{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}#clip{position:absolute;object-fit:cover}
+.mini .m-back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.mini>i,.mini>div{z-index:1}.mini .m-disc{z-index:2}
+.field.top-label{align-items:start}.scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px}
+.scenes canvas,.scenes i{display:block;width:100%;aspect-ratio:1.78;border-radius:max(4px,var(--r));background:var(--lift)}
+.scenes span{display:block;padding-top:5px;color:var(--soft);font-size:14px}.scenes [aria-pressed=true] span{color:var(--ink);font-weight:600}
+.scenes [aria-pressed=true]>:first-child{outline:3px solid var(--accenttext);outline-offset:2px}
 @media(max-width:960px){.row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 40px 56px 40px}.row .album{display:none}body{grid-template-columns:218px minmax(0,1fr)}.disc{width:84px;height:84px;left:14px;bottom:10px}.disc .label{width:38px;height:38px}.left{padding-left:108px}.right{padding-right:16px}#volume{width:80px}footer{gap:10px}}
 /* Clé d'accès : toute la fenêtre, rien d'autre derrière. */
 #gate{grid-area:1/1/-1/-1;z-index:2;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:0 24px 24px;background:var(--bg)}

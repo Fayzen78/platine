@@ -2,15 +2,21 @@
 /** Calcule toutes les couleurs de l'appli à partir des deux ou trois choisies par la personne. */
 const THEMES = [
   { id: 'platine', name: 'Platine', bg: '#2a1526', accent: '#ff7f6a', star: '#f3bd55' },
-  { id: 'neon', name: 'Néon', bg: '#160a33', accent: '#ff4fb0', star: '#43f0ff', disc: 'couleur' },
-  { id: 'ocean', name: 'Océan', bg: '#06333d', accent: '#56e3cf', star: '#ffd27a' },
-  { id: 'foret', name: 'Forêt', bg: '#14291d', accent: '#a5dc72', star: '#ffc65c' },
-  { id: 'braise', name: 'Braise', bg: '#330e08', accent: '#ff9142', star: '#ffe08a', disc: 'couleur' },
+  { id: 'neon', name: 'Néon 84', bg: '#14062e', accent: '#ff3fa4', star: '#ffb03a', disc: 'couleur', scene: 'soleil' },
+  { id: 'galaxie', name: 'Galaxie', bg: '#070818', accent: '#8f6bff', star: '#8fe3ff', scene: 'etoiles' },
+  { id: 'tokyo', name: 'Tokyo la nuit', bg: '#0b1024', accent: '#ff4d7d', star: '#38d6ff', scene: 'pluie', radius: 3 },
+  { id: 'menthe', name: 'Aurore boréale', bg: '#04161f', accent: '#3ff0a8', star: '#7a8bff', scene: 'aurore', radius: 12 },
+  { id: 'braise', name: 'Volcan', bg: '#1c0503', accent: '#ff5a1f', star: '#ff962e', disc: 'couleur', scene: 'lave' },
+  { id: 'foret', name: 'Lucioles', bg: '#0a1c14', accent: '#b9f04a', star: '#ffe98a', scene: 'lucioles' },
+  { id: 'ocean', name: 'Abysses', bg: '#021a2e', accent: '#2ee6d6', star: '#ff9dbb', disc: 'cd', scene: 'vagues', radius: 14 },
+  { id: 'bonbon', name: 'Cerisiers', bg: '#ffe6ee', accent: '#c81e66', star: '#f27ba6', disc: 'couleur', scene: 'petales', radius: 16 },
+  { id: 'or', name: 'Or noir', bg: '#0b0906', accent: '#e2a93b', star: '#fff0c2', disc: 'couleur', scene: 'spectre', radius: 2 },
+  { id: 'rgb', name: 'RGB', bg: '#08080e', accent: '#ff3b6b', star: '#3bd1ff', disc: 'cd', scene: 'tunnel', rgb: true, radius: 4 },
   { id: 'noir', name: 'Noir pur', bg: '#000000', accent: '#ffffff', star: '#ffd84d', radius: 2 },
   { id: 'jour', name: 'Plein jour', bg: '#ffffff', accent: '#3b4ee0', star: '#b86b00', disc: 'cd' },
-  { id: 'bonbon', name: 'Bonbon', bg: '#ffd6e6', accent: '#c4186a', star: '#7a3fd1', disc: 'couleur', radius: 16 },
-  { id: 'menthe', name: 'Menthe glacée', bg: '#c9f2e4', accent: '#00695a', star: '#c0392f', radius: 12 },
 ];
+const SCENE_IDS = ['soleil', 'etoiles', 'pluie', 'aurore', 'lave', 'lucioles', 'vagues', 'petales', 'spectre', 'tunnel'];
+const isVideo = (f) => /\.(mp4|webm)$/.test(f || '');
 const DISCS = { vinyle: 'Vinyle noir', couleur: 'Vinyle coloré', cd: 'CD' };
 const isHex = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
 const toRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -31,7 +37,8 @@ function cleanTheme(t = {}) {
     id: String(t.id || base.id), name: String(t.name || 'Mon thème').slice(0, 40),
     bg: isHex(t.bg) ? t.bg : base.bg, accent: isHex(t.accent) ? t.accent : base.accent, star: isHex(t.star) ? t.star : base.star,
     disc: DISCS[t.disc] ? t.disc : 'vinyle', radius: between(t.radius, 0, 20, 6),
-    image: /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/.test(t.image) ? t.image : null, veil: between(t.veil, 55, 95, 75), blur: between(t.blur, 0, 40, 8),
+    image: /^[0-9a-f]{40}\.(jpg|png|webp|gif|mp4|webm)$/.test(t.image) ? t.image : null, veil: between(t.veil, t.image ? 55 : 20, 95, t.image ? 75 : 40), blur: between(t.blur, 0, 40, 8),
+    scene: SCENE_IDS.includes(t.scene) ? t.scene : null, speed: between(t.speed, 0, 300, 100), react: t.react !== false, rgb: !!t.rgb,
   };
 }
 /** Rapproche `color` de `target` jusqu'à être lisible sur tous les fonds donnés. */
@@ -51,14 +58,29 @@ function palette(theme) {
   const side = blend(bg, away, dark ? 0.24 : 0.4);
   const lift = panel(pure, 0.07), bar = panel(blend(accent, pure, 0.15), dark ? 0.17 : 0.2), menu = panel(blend(accent, pure, 0.3), 0.25);
   const grounds = [bg, side, lift, bar, menu];
+  // Décor animé : le voile monte si besoin, pour que le texte reste lisible même devant la partie la plus claire.
+  let veil = theme.veil ?? 75;
+  if (theme.scene) {
+    const behind = (v) => [bg, side, bar].flatMap((g) => [accent, star].map((c) => blend(g, c, 1 - v / 100)));
+    // Au-delà de 85, on ne verrait plus le décor : pour un fond ni clair ni foncé, on s'arrête là.
+    while (veil < 85 && !behind(veil).every((g) => contrast(pure, g) >= 4.6)) veil += 1;
+    grounds.push(...behind(veil));
+  }
   const ink = readable(blend(pure, bg, 0.06), pure, grounds, 4.5);
   return {
-    dark, bg, side, lift, bar, menu, ink,
+    dark, veil, bg, side, lift, bar, menu, ink,
     soft: readable(blend(ink, bg, 0.32), pure, grounds, 4.5),
     accent, onaccent: contrast(accent, '#000000') >= contrast(accent, '#ffffff') ? '#000000' : '#ffffff',
-    accenttext: readable(accent, pure, [bg, side, lift, bar], 4.5),
+    accenttext: readable(accent, pure, [bg, side, lift, bar, ...grounds.slice(5)], 4.5),
     star: readable(star, pure, [bg, lift, bar], 3),
   };
+}
+/** Thème en une ligne, à envoyer à un pote. L'image reste sur le PC. */
+const themeCode = ({ id, image, ...t }) => 'PLATINE-THEME-' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(t)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Le thème d'un code collé, ou null. */
+function readThemeCode(text) {
+  const m = /PLATINE-THEME-([\w-]{20,2000})/.exec(String(text).replace(/\s/g, ''));
+  try { const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); return isHex(t.bg) && isHex(t.accent) ? cleanTheme({ ...t, id: 'x', image: null }) : null; } catch { return null; }
 }
 /** Trouve un thème dans les pixels d'une pochette ; null si elle est grise. */
 function fromPixels(data) {
@@ -81,4 +103,4 @@ function randomColors(random = Math.random) {
   const h = random() * 360, light = random() < 0.3, a = h + [150, 180, 210, 40, 320][Math.floor(random() * 5)];
   return { bg: hsl(h, light ? 0.75 : 0.55, light ? 0.88 : 0.12), accent: hsl(a % 360, 0.85, light ? 0.36 : 0.66), star: hsl((a + 60) % 360, 0.85, light ? 0.36 : 0.7) };
 }
-if (typeof module !== 'undefined') module.exports = { THEMES, cleanTheme, palette, contrast, fromPixels, randomColors, isHex, hsl };
+if (typeof module !== 'undefined') module.exports = { THEMES, cleanTheme, palette, contrast, fromPixels, randomColors, isHex, hsl, SCENE_IDS, isVideo, themeCode, readThemeCode };

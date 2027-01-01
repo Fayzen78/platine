@@ -7,7 +7,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="backdrop"></div>
+<div id="backdrop"><video id="clip" muted loop playsinline hidden></video></div>
+<canvas id="scene" aria-hidden="true" hidden></canvas>
 <div id="gate" hidden></div>
 <aside>
   <div class="brand">Platine</div>
@@ -45,6 +46,7 @@
 <audio id="audio" preload="auto"></audio>
 <script src="queue.js"></script>
 <script src="theme.js"></script>
+<script src="scene.js"></script>
 <script src="sound.js"></script>
 <script src="app.js"></script>
 </body>

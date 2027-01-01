@@ -1,0 +1,4 @@
+- Dix thèmes animés qui bougent avec ta musique
+- Le créateur de thèmes a des décors, la vidéo en fond et les couleurs RGB
+- Envoie tes thèmes à tes potes avec un simple code
+- Cette fenêtre montre maintenant les nouveautés

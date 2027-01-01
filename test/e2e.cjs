@@ -97,17 +97,29 @@ const start = async (first) => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 860));
   const bg = () => p.evaluate(() => document.body.style.getPropertyValue('--bg'));
   await p.click('#nav-end button:last-child'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '7-parametres.png') });
-  for (const [n, c] of [['Bonbon', '#ffd6e6'], ['Néon', '#160a33'], ['Plein jour', '#ffffff']]) { await p.click(`.theme >> text=${n}`); assert.equal(await bg(), c); await p.click('#nav >> text=Titres'); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, `8-${n}.png`) }); await p.click('#nav-end button:last-child'); }
+  for (const [n, c] of [['Cerisiers', '#ffe6ee'], ['Galaxie', '#070818'], ['Plein jour', '#ffffff']]) { await p.click(`.theme >> text=${n}`); assert.equal(await bg(), c); await p.click('#nav >> text=Titres'); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, `8-${n}.png`) }); await p.click('#nav-end button:last-child'); }
   await p.click('.create'); const set = (id, v) => p.locator('#' + id).evaluate((e, x) => { e.value = x; e.dispatchEvent(new Event('input')); }, v);
   await set('c-bg', '#102a43'); assert.equal(await bg(), '#102a43'); await p.click('text=Annuler'); assert.equal(await bg(), '#ffffff');
   await p.click('.create'); await p.fill('#theme-name', 'Coucher de soleil'); await set('c-bg', '#2b0b3f'); await set('c-accent', '#ffb03a'); await p.click('.discs >> text=CD'); await set('r-radius', '14');
   ff('-f', 'lavfi', '-i', 'gradients=s=1200x800:c0=0xff7a3d:c1=0x5a1f9c:d=1:x0=600:y0=800:x1=600:y1=0', '-frames:v', '1', path.join(tmp, 'fond.png'));
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, path.join(tmp, 'fond.png'));
-  await p.click('text=Choisir une image'); await set('r-veil', '62'); await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, '9-createur.png') });
+  await p.click('text=Choisir un fichier'); await set('r-veil', '62'); await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, '9-createur.png') });
+  // Décor par-dessus l'image, puis vidéo.
+  const file = (f) => app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, path.join(tmp, f));
+  await p.click('[data-scene=petales]'); assert.ok(await p.locator('#scene').isVisible()); await p.waitForTimeout(400); await p.screenshot({ path: path.join(shots, '9-createur-decor.png') });
+  ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:d=2:r=15', '-c:v', 'libvpx', path.join(tmp, 'clip.webm')); await file('clip.webm');
+  await p.click('.editor >> text="Changer"'); await p.waitForFunction(() => { const v = document.getElementById('clip'); return !v.hidden && v.currentTime > 0.2; }); console.log('ok : décor et vidéo de fond');
+  await file('fond.png'); await p.click('.editor >> text="Changer"'); await p.waitForFunction(() => document.getElementById('clip').hidden);
+  await p.click('.editor >> text=Copier pour un pote'); const themeText = await app.evaluate(({ clipboard }) => clipboard.readText()); assert.match(themeText, /^PLATINE-THEME-/); await p.click('[data-scene=aucun]'); await set('r-veil', '62');
   await p.click('text=Enregistrer'); await p.click('#nav >> text=Albums'); await p.waitForTimeout(300); await p.screenshot({ path: path.join(shots, '9-perso.png') });
   await app.close(); ({ app, p, errors } = await start()); assert.equal(await bg(), '#2b0b3f'); assert.match(await p.locator('#backdrop').evaluate((e) => e.style.backgroundImage), /fond/);
   await p.click('#nav-end button:last-child'); await p.click('#follow'); await p.click('#nav >> text=Titres'); await song('Sel et brume').click(); await playing(); await p.waitForFunction(() => document.body.style.getPropertyValue('--bg') !== '#2b0b3f'); console.log('pochette :', await bg());
   await p.click('#nav-end button:last-child'); await p.click('#follow'); assert.equal(await bg(), '#2b0b3f');
+  await p.click('text=J’ai reçu un thème'); await p.fill('#name', themeText); await p.keyboard.press('Enter'); await p.waitForFunction(() => /ajouté/.test(document.getElementById('toast').textContent)); assert.ok(await p.locator('#scene').isVisible());
+  // Le décor bouge, et entend la musique.
+  const pixels = () => p.evaluate(() => document.getElementById('scene').getContext('2d').getImageData(0, 0, innerWidth, 400).data.reduce((n, v, i) => (n * 31 + v * (i % 97)) % 1000003, 7));
+  const one = await pixels(); await p.waitForTimeout(400); assert.notEqual(one, await pixels()); assert.ok(await p.evaluate(() => { document.getElementById('audio').paused && document.getElementById('play').click(); return true; })); await p.waitForTimeout(700); assert.ok(await p.evaluate(() => window.__ecoute?.().some((v) => v > 0.1) ?? false), 'musique entendue');
+  await p.click('.edit'); await p.click('.editor >> text=Supprimer'); await p.click('.theme >> nth=-1'); console.log('ok : thème envoyé et reçu, décor en musique');
   await p.click('.edit'); await p.click('.editor >> text=Supprimer'); assert.equal(await bg(), '#2a1526'); await p.click('#toast button'); assert.equal(await bg(), '#2b0b3f');
   console.log('ok : thèmes, créateur, image, pochette, annuler');
   await p.click('.settings li button'); await p.waitForTimeout(500); await p.click('#nav >> text=Titres'); await p.waitForFunction(() => /Ajoute ta musique/.test(document.getElementById('content').textContent));
@@ -119,7 +131,7 @@ const start = async (first) => {
   await p.fill('#gate-key', ownerKey(cle.pair.secret)); await p.click('#gate .primary'); await p.waitForSelector('#nav button'); await p.waitForSelector('#playlists >> text=Soirée');
   // Mise à jour proposée au milieu de l'appli.
   const tell = (u) => app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].webContents.send('update', x), u), box = p.locator('#update-dialog');
-  await tell({ status: 'available', version: '9.0.0' }); await box.waitFor(); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, '9-mise-a-jour.png') });
+  await tell({ status: 'available', version: '9.0.0', news: ['Dix thèmes animés qui bougent avec ta musique', 'Envoie tes thèmes à tes potes avec un simple code'] }); await box.waitFor(); assert.match(await box.innerText(), /Dix thèmes/); await p.waitForTimeout(200); await p.screenshot({ path: path.join(shots, '9-mise-a-jour.png') });
   const mid = await box.evaluate((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2 - innerWidth / 2, b.y + b.height / 2 - innerHeight / 2]; }); assert.ok(mid.every((v) => Math.abs(v) < 2), String(mid));
   await tell({ status: 'downloading', version: '9.0.0', percent: 40 }); assert.match(await box.innerText(), /40 %/); await p.screenshot({ path: path.join(shots, '9-telechargement.png') });
   await tell({ status: 'failed', version: '9.0.0' }); assert.match(await box.innerText(), /échoué/); await box.locator('text=Plus tard').click(); assert.equal(await box.isVisible(), false);

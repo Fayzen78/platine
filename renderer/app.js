@@ -155,10 +155,10 @@ function askName(title, value, button, done, { max = 80, hint = 'Nom de la playl
 const allThemes = () => [...THEMES, ...themes].map(cleanTheme);
 const activeTheme = () => allThemes().find((t) => t.id === themeId) || cleanTheme(THEMES[0]);
 function paint(node, t) {
-  const { dark, ...colors } = palette(t);
+  const { dark, veil, ...colors } = palette(t);
   for (const [k, v] of Object.entries(colors)) node.style.setProperty('--' + k, v);
   node.style.setProperty('--r', t.radius + 'px');
-  node.style.setProperty('--veil', (t.image ? t.veil : 100) + '%');
+  node.style.setProperty('--veil', (t.scene ? veil : t.image ? t.veil : 100) + '%');
   node.style.colorScheme = dark ? 'dark' : 'light';
   node.dataset.disc = t.disc;
   return colors;
@@ -172,7 +172,23 @@ async function colorsOf(file) {
   }
   return coverColors.colors;
 }
-let themeRun = 0, painted = '';
+let themeRun = 0, painted = '', rgbTimer;
+const stage = new Stage($('scene'), () => sound.levels());
+window.__ecoute = () => sound.levels();
+const awake = () => !document.body.classList.contains('asleep');
+$('clip').addEventListener('error', () => { if ($('clip').src) toast('Cette vidéo ne peut pas être lue. Essaie avec un fichier MP4 classique.'); });
+/** Image, vidéo et décor derrière l'appli. */
+function paintBackdrop(t) {
+  const url = t.image ? `/fond/${t.image}` : '', clip = $('clip'), video = isVideo(t.image);
+  $('backdrop').style.backgroundImage = url && !video ? `url("${url}")` : '';
+  clip.hidden = !video;
+  if (!video) { if (clip.src) { clip.removeAttribute('src'); clip.load(); } }
+  else if (!clip.src.endsWith(url)) { clip.src = url; if (awake()) clip.play().catch(() => {}); }
+  stage.set(t);
+  clearInterval(rgbTimer);
+  // Couleurs RGB : un tour complet en 36 secondes, à vitesse normale.
+  if (t.rgb) { let h = 340; rgbTimer = setInterval(() => { if (!awake()) return; h = (h + 2 * (t.speed / 100)) % 360; const c = { accent: hsl(h, 0.95, 0.63), star: hsl((h + 70) % 360, 0.95, 0.66) }; paint(document.body, { ...t, ...c }); if (stage.theme) Object.assign(stage.theme, c); }, 200); }
+}
 /** Applique le thème en cours de création, ou le thème choisi, éventuellement teinté par la pochette. */
 async function applyTheme() {
   const run = ++themeRun;
@@ -183,21 +199,29 @@ async function applyTheme() {
   if (look === painted) return;
   painted = look;
   const p = paint(document.body, t);
-  $('backdrop').style.backgroundImage = t.image ? `url("/fond/${t.image}")` : '';
+  paintBackdrop({ ...t });
   document.body.style.setProperty('--blur', t.blur + 'px');
-  api.setFrame({ color: p.bg, symbolColor: p.ink, image: !!t.image });
+  api.setFrame({ color: p.bg, symbolColor: p.ink, image: !!(t.image || t.scene) });
 }
 function chooseTheme(id) { themeId = id; save(); applyTheme(); render(); }
 function mini(t) {
   const m = el('div', { class: 'mini' }, el('i', { class: 'm-side' }), el('div', { class: 'm-main' }, el('i'), el('i'), el('i')), el('i', { class: 'm-bar' }), el('i', { class: 'm-disc' }));
   paint(m, t);
-  if (t.image) m.style.backgroundImage = `url("/fond/${t.image}")`;
+  if (isVideo(t.image)) m.prepend(el('video', { src: `/fond/${t.image}#t=1`, preload: 'metadata', class: 'm-back' }));
+  else if (t.image) m.style.backgroundImage = `url("/fond/${t.image}")`;
+  if (t.scene) { const c = sceneThumb(t); c.className = 'm-back'; m.prepend(c); }
   return m;
 }
 /** Ouvre le créateur. Un thème fourni n'est jamais modifié : on part d'une copie. */
 function editTheme(from) {
   const mine = themes.some((t) => t.id === from.id);
   go({ name: 'theme', isNew: !mine, draft: { ...cleanTheme(from), ...(mine ? {} : { id: newId(), name: `Mon thème ${themes.length + 1}` }) } });
+}
+function pasteTheme() {
+  askName('Ajouter un thème', '', 'Ajouter', (code) => {
+    const t = readThemeCode(code); if (!t) return toast('Ce code de thème n’est pas complet.');
+    t.id = newId(); themes.push(t); followCover = false; chooseTheme(t.id); toast(`Thème « ${t.name} » ajouté`);
+  }, { max: 2500, hint: 'PLATINE-THEME-...' });
 }
 function settings() {
   draw = null;
@@ -207,8 +231,9 @@ function settings() {
   const follow = el('input', { id: 'follow', type: 'checkbox', role: 'switch', onchange: (e) => { followCover = e.target.checked; save(); applyTheme(); } });
   follow.checked = followCover;
   $('content').replaceChildren(el('div', { class: 'settings' }, ...[
-    el('section', {}, el('h2', {}, 'Thème'), el('p', {}, 'Choisis un thème, ou invente le tien.'),
-      el('div', { class: 'themes' }, ...list, el('div', {}, el('button', { class: 'create', onclick: () => editTheme({ ...activeTheme(), id: '' }) }, icon('plus'), 'Créer mon thème')))),
+    el('section', {}, el('h2', {}, 'Thème'), el('p', {}, 'Les décors bougent avec ta musique. Choisis un thème, ou invente le tien.'),
+      el('div', { class: 'themes' }, ...list, el('div', {}, el('button', { class: 'create', onclick: () => editTheme({ ...activeTheme(), id: '' }) }, icon('plus'), 'Créer mon thème'))),
+      el('div', { class: 'actions' }, textButton('J’ai reçu un thème', pasteTheme))),
     el('section', {}, el('label', { class: 'switch' }, follow, el('span', {}, el('strong', {}, 'Suivre les couleurs de la pochette'), 'L’appli change de couleurs à chaque album.'))),
     soundSection(),
     el('section', {}, el('h2', {}, 'Dossiers de musique'), el('p', {}, 'Retirer un dossier ne supprime aucun fichier de ton PC.'),
@@ -221,8 +246,9 @@ function editor() {
   if ($('content').querySelector('.editor')) return; // ne pas couper un réglage en cours
   draw = null;
   const change = (part) => { Object.assign(draft, part); applyTheme(); };
+  const toggle = (key, title, text) => { const i = el('input', { id: `o-${key}`, type: 'checkbox', role: 'switch', onchange: () => change({ [key]: i.checked }) }); i.checked = draft[key]; return el('label', { class: 'switch' }, i, el('span', {}, el('strong', {}, title), text)); };
   const colors = { bg: 'Fond', accent: 'Couleur principale', star: 'Détails' }, picks = {};
-  const pick = (k) => { picks[k] = el('input', { id: `c-${k}`, type: 'color', oninput: (e) => change({ [k]: e.target.value }) }); picks[k].value = draft[k]; return el('label', {}, picks[k], colors[k]); };
+  const pick = (k) => { picks[k] = el('input', { id: `c-${k}`, type: 'color', oninput: (e) => { change({ [k]: e.target.value }); showScenes(); } }); picks[k].value = draft[k]; return el('label', {}, picks[k], colors[k]); };
   const range = (key, label, min, max) => {
     const r = el('input', { id: `r-${key}`, type: 'range', min, max, 'aria-label': label, oninput: () => { fill(r, ((r.value - min) / (max - min)) * 100); change({ [key]: +r.value }); } });
     r.value = draft[key]; fill(r, ((draft[key] - min) / (max - min)) * 100);
@@ -232,21 +258,27 @@ function editor() {
   name.value = draft.name;
   const image = el('div', { class: 'editor', style: 'padding:0' });
   const showImage = () => image.replaceChildren(
-    el('div', { class: 'field' }, el('b', {}, 'Image de fond'), el('div', { class: 'actions' },
-      el('button', { class: 'text', onclick: async () => { const f = await api.chooseImage(); if (f && draft) { change({ image: f }); showImage(); } } }, draft.image ? 'Changer l’image' : 'Choisir une image'),
+    el('div', { class: 'field' }, el('b', {}, 'Image ou vidéo'), el('div', { class: 'actions' },
+      el('button', { class: 'text', onclick: async () => { const f = await api.chooseImage(); if (f && draft) { change({ image: f }); showImage(); } } }, draft.image ? 'Changer' : 'Choisir un fichier'),
       draft.image && textButton('Enlever', () => { change({ image: null }); showImage(); }))),
-    ...(draft.image ? [range('veil', 'Voile de couleur', 55, 95), range('blur', 'Flou', 0, 40)] : []));
-  showImage();
+    ...(draft.image || draft.scene ? [range('veil', 'Voile de couleur', draft.image ? 55 : 20, 95)] : []), ...(draft.image ? [range('blur', 'Flou', 0, 40)] : []),
+    ...(draft.scene || draft.rgb ? [range('speed', 'Vitesse', 0, 300)] : []), ...(draft.scene ? [toggle('react', 'Bouge avec la musique', 'Le décor suit les basses de tes fichiers, pas de SoundCloud.')] : []));
+  const scenes = el('div', { class: 'scenes' });
+  let thumbTimer;
+  const showScenes = (now) => { clearTimeout(thumbTimer); thumbTimer = setTimeout(() => scenes.replaceChildren(...[[null, 'Aucun'], ...Object.entries(SCENES)].map(([k, l]) => el('button', { 'aria-pressed': draft.scene === k, 'data-scene': k || 'aucun', onclick: () => { change({ scene: k, veil: draft.image ? Math.max(55, draft.veil) : Math.min(draft.veil, 40) }); for (const b of scenes.children) b.setAttribute('aria-pressed', String(b.dataset.scene === (k || 'aucun'))); showImage(); } }, k ? sceneThumb({ ...draft, scene: k, image: null }, 200, 112) : el('i'), el('span', {}, l)))), now ? 0 : 250); };
+  showScenes(true); showImage();
   const { isNew } = view;
   $('content').replaceChildren(el('div', { class: 'editor' },
     el('div', { class: 'field' }, el('b', {}, 'Nom'), name),
     el('div', { class: 'field' }, el('b', {}, 'Couleurs'), el('div', { class: 'colors' }, ...Object.keys(colors).map(pick),
-      textButton('Surprends-moi', () => { change(randomColors()); for (const k in picks) picks[k].value = draft[k]; }))),
+      textButton('Surprends-moi', () => { change({ ...randomColors(), scene: SCENE_IDS[Math.floor(Math.random() * SCENE_IDS.length)], veil: draft.image ? 60 : 35 }); for (const k in picks) picks[k].value = draft[k]; showScenes(true); showImage(); }))),
     el('div', { class: 'field' }, el('b', {}, 'Disque'), el('div', { class: 'discs' }, ...Object.entries(DISCS).map(([k, l]) => {
       const i = el('input', { type: 'radio', name: 'disc', value: k, onchange: () => change({ disc: k }) }); i.checked = draft.disc === k;
       return el('label', {}, i, el('i', { 'data-disc': k }), el('span', {}, l));
     }))),
-    range('radius', 'Arrondis', 0, 20), image,
+    el('div', { class: 'field top-label' }, el('b', {}, 'Décor animé'), scenes), image,
+    toggle('rgb', 'Couleurs RGB', 'La couleur principale et les détails défilent tout seuls.'),
+    range('radius', 'Arrondis', 0, 20),
     el('div', { class: 'actions' },
       el('button', { class: 'primary', onclick: () => {
         const t = cleanTheme({ ...draft, name: draft.name.trim() }), i = themes.findIndex((x) => x.id === t.id);
@@ -254,6 +286,7 @@ function editor() {
         themeId = t.id; followCover = false; save(); go({ name: 'parametres' }); toast(`Thème « ${t.name} » enregistré`);
       } }, 'Enregistrer'),
       textButton('Annuler', () => go({ name: 'parametres' })),
+      textButton('Copier pour un pote', () => { api.copy(themeCode(draft)); toast(draft.image ? 'Thème copié, sans l’image. Colle-le dans un message.' : 'Thème copié. Colle-le dans un message.'); }),
       !isNew && textButton('Supprimer', () => {
         const i = themes.findIndex((x) => x.id === draft.id), [t] = themes.splice(i, 1);
         themeId = 'platine'; save(); go({ name: 'parametres' });
@@ -539,7 +572,7 @@ function showUpdate() {
 /** Au lancement, la mise à jour est proposée au milieu de l'appli. Plus tard dans la journée, seulement dans le menu. */
 let updateAsked = false;
 function updateDialog() {
-  const d = $('update-dialog'), { status, version: v, percent } = update;
+  const d = $('update-dialog'), { status, version: v, percent, news = [] } = update;
   if (!d.open) {
     if (status !== 'available' || updateAsked || performance.now() > 60000 || $('dialog').open || sessionStorage.getItem('plus-tard') === v) return;
     updateAsked = true;
@@ -553,7 +586,7 @@ function updateDialog() {
     failed: ['La mise à jour a échoué', 'Regarde ta connexion internet, puis réessaie.', later, install('Réessayer')],
   }[status];
   const bar = el('div', { class: 'progress' }, el('i', { style: `width:${status === 'ready' ? 100 : percent || 0}%` }));
-  d.replaceChildren(el('h2', { id: 'update-title' }, title), el('p', {}, text), actions.length ? el('div', { class: 'actions' }, ...actions) : bar);
+  d.replaceChildren(el('h2', { id: 'update-title' }, title), el('p', {}, text), status === 'available' && news.length ? el('ul', { class: 'news' }, ...news.map((n) => el('li', {}, n))) : '', actions.length ? el('div', { class: 'actions' }, ...actions) : bar);
   if (!d.open) d.showModal();
   d.querySelector('.primary')?.focus();
 }
@@ -861,7 +894,7 @@ for (const n of ['dragover', 'drop']) addEventListener(n, (e) => e.preventDefaul
   api.onScan((s) => { scan = s; if (!lib.tracks.length) render(); $('settings-label').textContent = scanLabel(); });
   api.onLibrary((l) => { setLibrary(l); render(); showNow(); });
   api.onUpdate((u) => { update = u; showUpdate(); }); showUpdate();
-  api.onVisible((v) => document.body.classList.toggle('asleep', !v));
+  api.onVisible((v) => { document.body.classList.toggle('asleep', !v); stage.wake(v); if ($('clip').src) { if (v) $('clip').play().catch(() => {}); else $('clip').pause(); } });
   api.onProblem((m) => toast(m));
   addEventListener('pagehide', () => { clearTimeout(saveTimer); api.saveNow(snapshot()); });
 })();
