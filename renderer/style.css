@@ -164,7 +164,7 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 .theme[aria-pressed=true] strong{color:var(--accenttext)}
 .theme[aria-pressed=true] strong{padding-right:104px}
 .themes .edit{position:absolute;right:0;bottom:-3px;background:var(--menu);color:var(--ink);padding:4px 10px;border-radius:calc(var(--r)*2);font-size:14px}
-.mini{display:grid;grid-template:1fr 26px/30% 1fr;aspect-ratio:1.6;overflow:hidden;border-radius:max(4px,var(--r));background:var(--bg);background-size:cover;background-position:center;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent);position:relative}
+.mini{isolation:isolate;display:grid;grid-template:1fr 26px/30% 1fr;aspect-ratio:1.6;overflow:hidden;border-radius:max(4px,var(--r));background:var(--bg);background-size:cover;background-position:center;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent);position:relative}
 .mini i{display:block}
 .mini .m-side{background:color-mix(in srgb,var(--side) var(--veil),transparent)}
 .mini .m-main{background:color-mix(in srgb,var(--bg) var(--veil),transparent);padding:14px 12px;display:grid;gap:8px;align-content:start}
