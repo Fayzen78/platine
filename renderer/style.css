@@ -76,7 +76,7 @@ main{display:flex;flex-direction:column;background:color-mix(in srgb,var(--bg) v
 
 footer{grid-column:1/-1;z-index:2;background:color-mix(in srgb,var(--bar) var(--veil),transparent);display:grid;/* Côtés de même largeur : le bouton lecture reste au milieu de la fenêtre. */grid-template-columns:minmax(0,1fr) minmax(250px,42%) minmax(0,1fr);gap:16px;align-items:center;position:relative}
 /* Le vinyle dépasse de la barre : c'est lui qui montre que la musique tourne. */
-.disc{will-change:transform;position:absolute;left:18px;bottom:8px;width:122px;height:122px;border-radius:50%;background:var(--disc);display:grid;place-items:center;animation:spin 4s linear infinite paused}
+.disc{will-change:transform;position:absolute;left:18px;bottom:8px;width:122px;height:122px;border-radius:50%;background:var(--disc);display:grid;place-items:center;animation:spin 4s steps(120) infinite paused}
 .disc::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#fff0 0 8%,#ffffff2e 13%,#fff0 18% 58%,#ffffff2e 63%,#fff0 68%)}
 .disc::after{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:var(--bar)}
 [data-disc=vinyle]{--disc:repeating-radial-gradient(circle,#0d0b0d 0 2px,#232023 2px 4px)}
@@ -137,7 +137,7 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 #update .primary{margin-top:8px;text-align:center}#update span{color:var(--soft)}
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
 .tabs button{padding:8px 14px;border-radius:calc(var(--r)*3);background:var(--lift);color:var(--soft)}
-.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{background:var(--accent);color:var(--onaccent);font-weight:600}
+.tabs button:hover{color:var(--ink)}.tabs :is([aria-selected=true],[aria-pressed=true]){background:var(--accent);color:var(--onaccent);font-weight:600}
 .tuto{max-width:680px;padding:4px 0 24px}
 .tuto section{margin-top:26px}.tuto h2{font-size:25px;letter-spacing:-.015em}.tuto p{color:var(--soft);margin:6px 0 0;font-size:16px}
 .tuto ol{margin:18px 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:12px;font-size:16px}
@@ -155,7 +155,12 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 .settings{max-width:900px;padding:4px 0 20px;display:grid;gap:34px}
 .settings h2{font-size:21px;letter-spacing:-.01em;margin-bottom:4px}
 .settings p{margin:0 0 12px;color:var(--soft)}
-.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:20px 16px}
+.catalogue .themes>div{content-visibility:auto;contain-intrinsic-size:auto 170px;padding:5px;margin:-5px}
+.shelves{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:22px}.shelves .tabs{flex-wrap:wrap;margin:0}.shelves .actions{margin:0}
+.theme-now{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;align-items:center}.theme-now>div:last-child{display:grid;gap:14px;justify-items:start}.theme-now strong{font-size:23px;letter-spacing:-.01em}
+.choose{font-size:18px;height:54px;padding:0 30px}.theme-now .actions{margin:0}
+.mini canvas{opacity:0;transition:opacity .2s}.mini.drawn canvas{opacity:1}
 .themes>div{position:relative}
 .theme{display:block;width:100%}
 .theme strong{display:block;padding:8px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -163,7 +168,7 @@ dialog li small{display:block;color:var(--star);font-size:14px}
 .theme[aria-pressed=true] .mini{outline-color:var(--accenttext)}
 .theme[aria-pressed=true] strong{color:var(--accenttext)}
 .theme[aria-pressed=true] strong{padding-right:104px}
-.themes .edit{position:absolute;right:0;bottom:-3px;background:var(--menu);color:var(--ink);padding:4px 10px;border-radius:calc(var(--r)*2);font-size:14px}
+.themes .edit{position:absolute;right:5px;bottom:2px;background:var(--menu);color:var(--ink);padding:4px 10px;border-radius:calc(var(--r)*2);font-size:14px}
 .mini{isolation:isolate;display:grid;grid-template:1fr 26px/30% 1fr;aspect-ratio:1.6;overflow:hidden;border-radius:max(4px,var(--r));background:var(--bg);background-size:cover;background-position:center;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent);position:relative}
 .mini i{display:block}
 .mini .m-side{background:color-mix(in srgb,var(--side) var(--veil),transparent)}
@@ -235,5 +240,6 @@ footer{grid-template:40px 1fr/minmax(0,1fr) auto minmax(0,1fr);gap:0 6px}
 .now strong{font-size:15px}.now span{font-size:13px}#now-fav{display:none}
 #toast{bottom:130px;width:max-content;max-width:92vw}
 }
+@media(max-width:620px){.theme-now{grid-template-columns:1fr}.themes{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
 @media(max-width:560px){#volume,.disc{display:none}.left{padding-left:14px}.buttons .icon{width:32px}}
 @media(prefers-reduced-motion:reduce){.disc{animation:none}}

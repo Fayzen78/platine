@@ -41,17 +41,33 @@ function gatedLoudness(channels, rate) {
   kept = kept.filter((p) => db(p) > gate);
   return db(mean(kept));
 }
+/** Filtre d'oreille, calculé sur place : pas de deuxième copie du morceau en mémoire. Rend la main souvent, pour ne rien figer. */
+async function earFilter(channels, rate, pause = () => {}) {
+  const w = (f) => { const x = (2 * Math.PI * f) / rate; return [Math.cos(x), Math.sin(x)]; };
+  const [c, n] = w(1681), A = 10 ** (4 / 40), al = (n / 2) * Math.SQRT2, r = 2 * Math.sqrt(A) * al, [d, m] = w(38), be = m / (2 * 10 ** (-6 / 20));
+  const shelf = [A * (A + 1 + (A - 1) * c + r), -2 * A * (A - 1 + (A + 1) * c), A * (A + 1 + (A - 1) * c - r), A + 1 - (A - 1) * c + r, 2 * (A - 1 - (A + 1) * c), A + 1 - (A - 1) * c - r];
+  const pass = [(1 + d) / 2, -(1 + d), (1 + d) / 2, 1 + be, -2 * d, 1 - be];
+  const [f, g] = [shelf, pass].map((k) => [0, 1, 2, 4, 5].map((i) => k[i] / k[3]));
+  for (const x of channels) {
+    let p = 0, q = 0, u = 0, v = 0;
+    for (let at = 0; at < x.length; at += 400000) {
+      for (let i = at, end = Math.min(x.length, at + 400000); i < end; i++) {
+        const s = x[i], y = f[0] * s + p; p = f[1] * s - f[3] * y + q; q = f[2] * s - f[4] * y;
+        const z = g[0] * y + u; u = g[1] * y - g[3] * z + v; v = g[2] * y - g[4] * z; x[i] = z;
+      }
+      await pause();
+    }
+  }
+}
 async function measure(url) {
-  const RATE = 32000;
-  const bytes = await (await fetch(url)).arrayBuffer();
-  const buf = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes);
-  let peak = 0;
-  for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) { const a = Math.abs(v); if (a > peak) peak = a; }
-  const ctx = new OfflineAudioContext(buf.numberOfChannels, buf.length, RATE), src = ctx.createBufferSource(); src.buffer = buf;
-  const shelf = new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 1681, gain: 4 }), pass = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 38, Q: -6 });
-  src.connect(shelf).connect(pass).connect(ctx.destination); src.start();
-  const out = await ctx.startRendering();
-  return { loudness: gatedLoudness(Array.from({ length: out.numberOfChannels }, (_, c) => out.getChannelData(c)), RATE), peak: 20 * Math.log10(peak || 1e-6) };
+  const RATE = 32000, pause = () => new Promise((r) => setTimeout(r));
+  let buf = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await (await fetch(url)).arrayBuffer()), peak = 0;
+  let channels = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+  for (const x of channels) { for (let i = 0; i < x.length; i++) { const a = x[i] < 0 ? -x[i] : x[i]; if (a > peak) peak = a; } await pause(); }
+  await earFilter(channels, RATE, pause);
+  const out = { loudness: gatedLoudness(channels, RATE), peak: 20 * Math.log10(peak || 1e-6) };
+  buf = channels = null; setTimeout(() => globalThis.gc?.(), 50); // un morceau décodé pèse 80 Mo : on les rend tout de suite
+  return out;
 }
 
 class Sound {
@@ -87,4 +103,4 @@ class Sound {
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 }
-if (typeof module !== 'undefined') module.exports = { gatedLoudness, inputGain, PRESETS, BANDS };
+if (typeof module !== 'undefined') module.exports = { gatedLoudness, earFilter, inputGain, PRESETS, BANDS };

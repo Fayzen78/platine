@@ -1,4 +1,4 @@
-- Dix thèmes animés qui bougent avec ta musique
-- Le créateur de thèmes a des décors, la vidéo en fond et les couleurs RGB
-- Envoie tes thèmes à tes potes avec un simple code
-- Cette fenêtre montre maintenant les nouveautés
+- Un catalogue de 52 thèmes, avec un gros bouton dans les Paramètres
+- 8 nouveaux décors : neige, planète, orage, aquarium, feu d'artifice, cubes, code et plage
+- Platine consomme moins, et les décors dorment quand tu ne les regardes pas
+- Un interrupteur pour couper les animations

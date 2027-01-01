@@ -117,7 +117,7 @@ function setLibrary(data) {
     return a;
   }).sort((a, b) => collator.compare(a.name, b.name));
 }
-const snapshot = () => ({ favorites: [...favorites], playlists, queue: queue.toJSON(), volume, muted, themes, themeId, followCover, links, tone, levels, position: sc.on ? sc.pos : audio.hasAttribute('src') ? audio.currentTime : resumeAt });
+const snapshot = () => ({ favorites: [...favorites], playlists, queue: queue.toJSON(), volume, muted, themes, themeId, followCover, moving: stage.moving, links, tone, levels, position: sc.on ? sc.pos : audio.hasAttribute('src') ? audio.currentTime : resumeAt });
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => api.save(snapshot()), 300); }
 
 // ---- Messages, menus, fenêtres ----
@@ -173,8 +173,8 @@ async function colorsOf(file) {
   return coverColors.colors;
 }
 let themeRun = 0, painted = '', rgbTimer;
-const stage = new Stage($('scene'), () => sound.levels());
-window.__ecoute = () => sound.levels();
+const stage = new Stage($('scene'), () => sound.levels(), () => (sc.on ? sc.playing : !audio.paused));
+window.__ecoute = () => sound.levels(); window.__decor = stage;
 const awake = () => !document.body.classList.contains('asleep');
 $('clip').addEventListener('error', () => { if ($('clip').src) toast('Cette vidéo ne peut pas être lue. Essaie avec un fichier MP4 classique.'); });
 /** Image, vidéo et décor derrière l'appli. */
@@ -187,7 +187,7 @@ function paintBackdrop(t) {
   stage.set(t);
   clearInterval(rgbTimer);
   // Couleurs RGB : un tour complet en 36 secondes, à vitesse normale.
-  if (t.rgb) { let h = 340; rgbTimer = setInterval(() => { if (!awake()) return; h = (h + 2 * (t.speed / 100)) % 360; const c = { accent: hsl(h, 0.95, 0.63), star: hsl((h + 70) % 360, 0.95, 0.66) }; paint(document.body, { ...t, ...c }); if (stage.theme) Object.assign(stage.theme, c); }, 200); }
+  if (t.rgb) { let h = 340; rgbTimer = setInterval(() => { if (!awake() || document.hidden || !document.hasFocus() || !stage.moving) return; h = (h + 2 * (t.speed / 100)) % 360; const c = { accent: hsl(h, 0.95, 0.63), star: hsl((h + 70) % 360, 0.95, 0.66) }; paint(document.body, { ...t, ...c }); if (stage.theme) Object.assign(stage.theme, c); }, 200); }
 }
 /** Applique le thème en cours de création, ou le thème choisi, éventuellement teinté par la pochette. */
 async function applyTheme() {
@@ -203,13 +203,24 @@ async function applyTheme() {
   document.body.style.setProperty('--blur', t.blur + 'px');
   api.setFrame({ color: p.bg, symbolColor: p.ink, image: !!(t.image || t.scene) });
 }
-function chooseTheme(id) { themeId = id; save(); applyTheme(); render(); }
+function chooseTheme(id) { themeId = id; save(); applyTheme(); if (view.name === 'catalogue') markTheme(); else render(); }
+/** Les aperçus se dessinent seulement quand on les voit, un par image : ouvrir le catalogue reste instantané. */
+const waiting = new Map(); let drawing = 0;
+const seen = new IntersectionObserver((list) => {
+  for (const { target: m, isIntersecting } of list) if (isIntersecting) { const t = m.theme; seen.unobserve(m); waiting.set(m, () => { sceneThumb(t, 336, 210, m.querySelector('canvas')); m.classList.add('drawn'); }); }
+  if (!drawing && waiting.size) drawing = requestAnimationFrame(drawNext);
+}, { rootMargin: '300px' });
+function drawNext() {
+  const until = performance.now() + 7;
+  for (const [m, run] of waiting) { waiting.delete(m); if (m.isConnected) run(); if (performance.now() > until) break; }
+  drawing = waiting.size ? requestAnimationFrame(drawNext) : 0;
+}
 function mini(t) {
   const m = el('div', { class: 'mini' }, el('i', { class: 'm-side' }), el('div', { class: 'm-main' }, el('i'), el('i'), el('i')), el('i', { class: 'm-bar' }), el('i', { class: 'm-disc' }));
   paint(m, t);
   if (isVideo(t.image)) m.prepend(el('video', { src: `/fond/${t.image}#t=1`, preload: 'metadata', class: 'm-back' }));
   else if (t.image) m.style.backgroundImage = `url("/fond/${t.image}")`;
-  if (t.scene) { const c = sceneThumb(t); c.className = 'm-back'; m.prepend(c); }
+  if (t.scene) { m.prepend(el('canvas', { class: 'm-back' })); m.theme = t; seen.observe(m); }
   return m;
 }
 /** Ouvre le créateur. Un thème fourni n'est jamais modifié : on part d'une copie. */
@@ -220,20 +231,46 @@ function editTheme(from) {
 function pasteTheme() {
   askName('Ajouter un thème', '', 'Ajouter', (code) => {
     const t = readThemeCode(code); if (!t) return toast('Ce code de thème n’est pas complet.');
-    t.id = newId(); themes.push(t); followCover = false; chooseTheme(t.id); toast(`Thème « ${t.name} » ajouté`);
+    t.id = newId(); themes.push(t); followCover = false; themeId = t.id; save(); applyTheme(); shelf = 'miens'; render(); toast(`Thème « ${t.name} » ajouté`);
   }, { max: 2500, hint: 'PLATINE-THEME-...' });
+}
+const editButton = (t) => el('button', { class: 'text edit', onclick: () => editTheme(t) }, themes.some((m) => m.id === t.id) ? 'Modifier' : 'Personnaliser');
+let shelf = 'tous';
+/** Coche le thème choisi sans reconstruire la page. */
+function markTheme() {
+  const id = activeTheme().id;
+  for (const b of $('content').querySelectorAll('.theme')) {
+    const on = b.dataset.id === id, box = b.parentNode; b.setAttribute('aria-pressed', String(on));
+    if (!on) box.querySelector('.edit')?.remove(); else if (!box.querySelector('.edit')) box.append(editButton(activeTheme()));
+  }
+}
+function catalogue() {
+  draw = null;
+  const mine = themes.map(cleanTheme), shelves = { tous: 'Tous', ...(mine.length ? { miens: 'Les miens' } : {}), ...CATEGORIES };
+  if (!shelves[shelf]) shelf = 'tous';
+  const card = (t) => el('div', {}, el('button', { class: 'theme', 'data-id': t.id, onclick: () => chooseTheme(t.id) }, mini(t), el('strong', {}, t.name)));
+  const grid = el('div', { class: 'themes' }), tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'Rayons' });
+  const show = () => {
+    waiting.clear(); seen.disconnect();
+    tabs.replaceChildren(...Object.entries(shelves).map(([k, l]) => el('button', { 'aria-pressed': shelf === k, 'data-shelf': k, onclick: () => { shelf = k; show(); tabs.querySelector('[aria-pressed=true]').focus(); $('scroll').scrollTop = 0; } }, l)));
+    const list = shelf === 'miens' ? mine : THEMES.filter((t) => shelf === 'tous' || t.cat === shelf).map(cleanTheme);
+    grid.replaceChildren(el('div', {}, el('button', { class: 'create', onclick: () => editTheme({ ...activeTheme(), id: '' }) }, icon('plus'), 'Créer mon thème')), ...(shelf === 'tous' ? mine : []).map(card), ...list.map(card));
+    markTheme();
+  };
+  $('content').replaceChildren(el('div', { class: 'catalogue' }, el('div', { class: 'shelves' }, tabs, el('div', { class: 'actions' }, textButton('J’ai reçu un thème', pasteTheme), textButton('Retour aux paramètres', () => go({ name: 'parametres' })))), grid));
+  show();
 }
 function settings() {
   draw = null;
-  const list = allThemes().map((t) => el('div', {},
-    el('button', { class: 'theme', 'aria-pressed': t.id === activeTheme().id, onclick: () => chooseTheme(t.id) }, mini(t), el('strong', {}, t.name)),
-    t.id === activeTheme().id && el('button', { class: 'edit', onclick: () => editTheme(t) }, themes.some((m) => m.id === t.id) ? 'Modifier' : 'Personnaliser')));
+  const now = activeTheme();
+  const moving = el('input', { id: 'moving', type: 'checkbox', role: 'switch', onchange: (e) => { stage.moving = e.target.checked; stage.run(); save(); } }); moving.checked = stage.moving;
   const follow = el('input', { id: 'follow', type: 'checkbox', role: 'switch', onchange: (e) => { followCover = e.target.checked; save(); applyTheme(); } });
   follow.checked = followCover;
   $('content').replaceChildren(el('div', { class: 'settings' }, ...[
-    el('section', {}, el('h2', {}, 'Thème'), el('p', {}, 'Les décors bougent avec ta musique. Choisis un thème, ou invente le tien.'),
-      el('div', { class: 'themes' }, ...list, el('div', {}, el('button', { class: 'create', onclick: () => editTheme({ ...activeTheme(), id: '' }) }, icon('plus'), 'Créer mon thème'))),
-      el('div', { class: 'actions' }, textButton('J’ai reçu un thème', pasteTheme))),
+    el('section', {}, el('h2', {}, 'Thème'), el('div', { class: 'theme-now' }, mini(now), el('div', {}, el('strong', {}, now.name),
+        el('button', { class: 'primary choose', onclick: () => go({ name: 'catalogue' }) }, 'Choisir mon thème'),
+        el('div', { class: 'actions' }, textButton('Créer mon thème', () => editTheme({ ...now, id: '' })), editButton(now))))),
+    el('section', {}, el('label', { class: 'switch' }, moving, el('span', {}, el('strong', {}, 'Décors animés'), 'Coupe-les pour économiser la batterie ou un vieux PC. Le décor reste, mais immobile.'))),
     el('section', {}, el('label', { class: 'switch' }, follow, el('span', {}, el('strong', {}, 'Suivre les couleurs de la pochette'), 'L’appli change de couleurs à chaque album.'))),
     soundSection(),
     el('section', {}, el('h2', {}, 'Dossiers de musique'), el('p', {}, 'Retirer un dossier ne supprime aucun fichier de ton PC.'),
@@ -673,8 +710,9 @@ function showTime() {
   const d = total(), now = seeking ? ($('seek').value / 1000) * d : sc.on ? sc.pos : audio.currentTime || resumeAt;
   if (!seeking) $('seek').value = d ? (now / d) * 1000 : 0;
   fill($('seek'), d ? (now / d) * 100 : 0);
-  $('seek').setAttribute('aria-valuetext', `${clock(now)} sur ${clock(d)}`);
-  $('t-now').textContent = clock(now); $('t-end').textContent = clock(d);
+  // On ne touche au texte que s'il change : une fois par seconde au lieu de quatre.
+  const a = clock(now), b = clock(d);
+  if ($('t-now').textContent !== a || $('t-end').textContent !== b) { $('t-now').textContent = a; $('t-end').textContent = b; $('seek').setAttribute('aria-valuetext', `${a} sur ${b}`); }
 }
 function showPlaying() {
   const on = sc.on ? sc.playing : !audio.paused;
@@ -690,7 +728,7 @@ function setVolume(v, m = false) {
   $('volume').value = shown; fill($('volume'), shown);
   setButton('mute', shown ? 'volume' : 'muted', shown ? 'Couper le son' : 'Remettre le son');
 }
-audio.addEventListener('play', showPlaying);
+audio.addEventListener('play', showPlaying); audio.addEventListener('playing', () => stage.run()); audio.addEventListener('pause', () => stage.run());
 audio.addEventListener('pause', () => { showPlaying(); save(); });
 audio.addEventListener('playing', () => { failures = 0; });
 audio.addEventListener('ended', () => next(true));
@@ -701,12 +739,14 @@ audio.addEventListener('error', () => {
   const t = byId.get(queue.current);
   failed(`Impossible de lire « ${t ? t.title : 'ce morceau'} » : fichier introuvable ou format non pris en charge.`);
 });
-let lastSave = 0;
+let lastSave = 0, lastPosition = 0;
 audio.addEventListener('timeupdate', () => {
-  if (!seeking) showTime();
+  if (!seeking && !document.hidden && awake()) showTime();
   if (Date.now() - lastSave > 10000) { lastSave = Date.now(); save(); }
-  if (Number.isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration) });
+  if (Date.now() - lastPosition > 1000 && Number.isFinite(audio.duration) && audio.duration > 0) { lastPosition = Date.now(); navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration) }); }
 });
+audio.addEventListener('seeked', () => { lastPosition = 0; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showTime(); });
 $('seek').addEventListener('input', () => { seeking = true; showTime(); });
 $('seek').addEventListener('change', () => { seeking = false; const at = ($('seek').value / 1000) * total(); if (sc.on) { sc.pos = at; if (sc.loaded) scSend('seekTo', at * 1000); } else if (audio.hasAttribute('src')) audio.currentTime = ($('seek').value / 1000) * total(); showTime(); });
 $('volume').addEventListener('input', (e) => { setVolume(+e.target.value); save(); });
@@ -798,12 +838,13 @@ function render() {
   $('nav').replaceChildren(...NAV.map(([n, i, l]) => el('button', { 'aria-current': parent === n && 'page', title: l, 'aria-label': l, onclick: () => go({ name: n }) }, icon(i), el('span', {}, l))));
   $('playlists').replaceChildren(...(playlists.length ? playlists.map((p) => el('button', { 'aria-current': view.name === 'playlist' && view.id === p.id && 'page', title: p.name, 'aria-label': p.name, onclick: () => go({ name: 'playlist', id: p.id }) }, icon('list'), el('span', {}, p.name)))
     : [el('p', {}, 'Clique sur + pour créer ta première playlist.')]));
-  $('nav-end').replaceChildren(el('button', { 'aria-current': view.name === 'tuto' && 'page', title: 'Ajouter de la musique', onclick: () => go({ name: 'tuto' }) }, icon('help'), el('span', {}, 'Ajouter de la musique')), el('button', { 'aria-current': ['parametres', 'theme'].includes(view.name) && 'page', title: 'Paramètres', onclick: () => go({ name: 'parametres' }) }, icon('gear'), el('span', { id: 'settings-label' }, scanLabel())));
+  $('nav-end').replaceChildren(el('button', { 'aria-current': view.name === 'tuto' && 'page', title: 'Ajouter de la musique', onclick: () => go({ name: 'tuto' }) }, icon('help'), el('span', {}, 'Ajouter de la musique')), el('button', { 'aria-current': ['parametres', 'catalogue', 'theme'].includes(view.name) && 'page', title: 'Paramètres', onclick: () => go({ name: 'parametres' }) }, icon('gear'), el('span', { id: 'settings-label' }, scanLabel())));
   view.tracks = null; $('cols').replaceChildren();
   $('sc-box').classList.toggle('away', view.name !== 'soundcloud');
   if (view.name === 'soundcloud') return soundcloudPage();
   if (view.name === 'tuto') { setHead('Ajouter de la musique', 'Où se trouve ta musique ?'); return $('content').querySelector('.tuto') ? undefined : tuto(); }
   if (view.name === 'parametres') { setHead('Paramètres'); return settings(); }
+  if (view.name === 'catalogue') { setHead('Choisir mon thème', 'Clique sur un thème pour l’essayer tout de suite.'); return catalogue(); }
   if (view.name === 'theme') { setHead(view.isNew ? 'Créer mon thème' : 'Modifier mon thème', 'Toute l’appli change en direct pendant tes réglages.'); return editor(); }
 
   if (!lib.tracks.length && ['titres', 'albums', 'artistes', 'album', 'artiste'].includes(view.name)) {
@@ -882,7 +923,7 @@ for (const n of ['dragover', 'drop']) addEventListener(n, (e) => e.preventDefaul
   favorites = new Set(Array.isArray(state.favorites) ? state.favorites : []);
   playlists = (Array.isArray(state.playlists) ? state.playlists : []).filter((p) => p && p.id && Array.isArray(p.tracks));
   themes = (Array.isArray(state.themes) ? state.themes : []).filter((t) => t && t.id).map(cleanTheme);
-  themeId = state.themeId || 'platine'; followCover = !!state.followCover;
+  themeId = state.themeId || 'platine'; followCover = !!state.followCover; stage.moving = state.moving !== false;
   links = (Array.isArray(state.links) ? state.links : []).filter((l) => l && /^https:\/\/soundcloud\.com\//.test(l.url)).map((l) => ({ ...l, title: String(l.title), artist: String(l.artist || '') }));
   queue = new Queue(state.queue || {});
   links = links.filter((l) => !l.hidden || used(linkId(l)));
@@ -894,7 +935,7 @@ for (const n of ['dragover', 'drop']) addEventListener(n, (e) => e.preventDefaul
   api.onScan((s) => { scan = s; if (!lib.tracks.length) render(); $('settings-label').textContent = scanLabel(); });
   api.onLibrary((l) => { setLibrary(l); render(); showNow(); });
   api.onUpdate((u) => { update = u; showUpdate(); }); showUpdate();
-  api.onVisible((v) => { document.body.classList.toggle('asleep', !v); stage.wake(v); if ($('clip').src) { if (v) $('clip').play().catch(() => {}); else $('clip').pause(); } });
+  api.onVisible((v) => { document.body.classList.toggle('asleep', !v); if (v) showTime(); stage.wake(v); if ($('clip').src) { if (v) $('clip').play().catch(() => {}); else $('clip').pause(); } });
   api.onProblem((m) => toast(m));
   addEventListener('pagehide', () => { clearTimeout(saveTimer); api.saveNow(snapshot()); });
 })();

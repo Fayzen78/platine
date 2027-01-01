@@ -1,7 +1,7 @@
 {
   "name": "platine",
   "productName": "Platine",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Lecteur de musique pour Windows",
   "author": "Platine",
   "main": "main.js",

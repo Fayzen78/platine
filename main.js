@@ -12,6 +12,9 @@ const acces = require('./lib/acces.js');
 
 if (process.env.PLATINE_DATA) app.setPath('userData', process.env.PLATINE_DATA);
 app.setAppUserModelId('fr.platine.lecteur');
+// Chromium garde d'avance un processus vide pour le prochain site visité. Ici, il n'y en a jamais.
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess');
+app.commandLine.appendSwitch('js-flags', '--expose-gc'); // pour rendre la mémoire d'un morceau analysé
 protocol.registerSchemesAsPrivileged([{ scheme: 'platine', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/, BACKDROP = /^[0-9a-f]{40}\.(jpg|png|webp|gif|mp4|webm)$/;
@@ -209,7 +212,7 @@ function createWindow() {
     width: box.width || 1180, height: box.height || 760, minWidth: 440, minHeight: 420,
     show: false, backgroundColor: frame.color, title: 'Platine',
     titleBarStyle: 'hidden', titleBarOverlay: { ...frame, height: 44 },
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   if (box.maximized) win.maximize();
   // Fenêtre réduite : la musique continue, les animations s'arrêtent.
