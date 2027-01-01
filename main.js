@@ -9,6 +9,7 @@ const soundcloud = require('./lib/soundcloud.js');
 const { createUpdater } = require('./lib/updater.js');
 const { serveFile } = require('./lib/serve.js');
 const acces = require('./lib/acces.js');
+const { createMini } = require('./lib/mini.js');
 
 if (process.env.PLATINE_DATA) app.setPath('userData', process.env.PLATINE_DATA);
 app.setAppUserModelId('fr.platine.lecteur');
@@ -19,7 +20,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'platine', privileges: { standar
 
 const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/, BACKDROP = /^[0-9a-f]{40}\.(jpg|png|webp|gif|mp4|webm)$/;
 const UI = path.join(__dirname, 'renderer');
-let win, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
+let win, mini, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
 // Les tests ont leur propre clé, mais seulement hors de l'appli construite.
 const PUBLIC_KEY = (!app.isPackaged && process.env.PLATINE_CLE) || require('./package.json').cle;
 let code = '', unlocked = false, secret = null;
@@ -195,6 +196,13 @@ ipcMain.on('open', (_e, kind, value) => {
   if (kind === 'search') shell.openExternal(`https://soundcloud.com/search?q=${encodeURIComponent(String(value).slice(0, 200))}`);
   if (kind === 'link' && /^https:\/\/soundcloud\.com\/[^\s]*$/.test(value)) shell.openExternal(value);
 });
+// ---- Petit lecteur ----
+handle('mini', (_e, on) => { if (on) mini.show(); else mini.hide(); });
+ipcMain.on('mini-state', (e, s) => { if (e.sender === win?.webContents && s && typeof s === 'object') mini.tell(s); });
+function remote(what) {
+  if (what === 'open') { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  else if (['prev', 'play', 'next'].includes(what)) send('remote', what);
+}
 ipcMain.handle('check-update', () => updater.check());
 ipcMain.on('install-update', () => updater.install());
 ipcMain.on('frame', (_e, f) => {
@@ -220,6 +228,8 @@ function createWindow() {
   win.on('restore', () => send('visible', true));
   win.once('ready-to-show', () => win.show());
   win.on('close', () => { try { writeJson(dataFile('fenetre.json'), { ...win.getNormalBounds(), maximized: win.isMaximized(), frame }); } catch { /* sans gravité */ } });
+  // Fermer Platine ferme aussi le petit lecteur : rien ne reste caché.
+  win.on('closed', () => mini.hide());
   win.webContents.setWindowOpenHandler(({ url }) => {
     // Les liens du lecteur SoundCloud s'ouvrent dans le navigateur habituel.
     try { const u = new URL(url); if (u.protocol === 'https:' && /(^|\.)soundcloud\.com$/.test(u.hostname)) shell.openExternal(u.href); } catch { /* lien invalide */ }
@@ -244,6 +254,7 @@ else {
     setLibrary({ folders: [], tracks: [], ...readJson(dataFile('bibliotheque.json'), {}) });
     updater = createUpdater((s) => send('update', s));
     protocol.handle('platine', handleRequest);
+    mini = createMini({ read: () => readJson(dataFile('mini.json'), null), write: (p) => { try { writeJson(dataFile('mini.json'), p); } catch { /* sans gravité */ } }, changed: (on) => send('mini', on), act: remote });
     createWindow();
     win.webContents.on('did-finish-load', () => { if (unlocked && library.folders.length) rescan(); });
   });

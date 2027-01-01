@@ -26,7 +26,9 @@ aside nav button:hover{color:var(--ink)}
 aside nav button[aria-current]{background:var(--bar);color:var(--ink);font-weight:600}
 .side-head{display:flex;justify-content:space-between;align-items:center;padding:18px 0 4px 10px}
 .side-head h2{font-size:15px;font-weight:600}
-#playlists{flex:1;overflow-y:auto}
+#playlists{flex:1;min-height:44px;overflow-y:auto}
+/* Fenêtre basse : le menu défile au lieu de passer sous la barre. */
+aside{overflow-y:auto;scrollbar-width:none}aside>*{flex-shrink:0}
 #playlists p{margin:4px 10px;color:var(--soft);font-size:14px}
 
 main{display:flex;flex-direction:column;background:color-mix(in srgb,var(--bg) var(--veil),transparent)}

@@ -133,6 +133,19 @@ const start = async (first) => {
   await p.click('.edit'); await p.click('.editor >> text=Supprimer'); await shop(); await p.click('.theme >> text=Coucher de soleil'); console.log('ok : thème envoyé et reçu, décor en musique');
   await p.click('.edit'); await p.click('.editor >> text=Supprimer'); assert.equal(await bg(), '#2a1526'); await p.click('#toast button'); assert.equal(await bg(), '#2b0b3f');
   console.log('ok : thèmes, créateur, image, pochette, annuler');
+  // Petit lecteur : affiché, commandé, suivi, masqué, et retrouvé.
+  await p.click('#nav >> text=Titres'); await p.locator('#content').getByText('Retour à quai').first().dblclick(); await p.waitForFunction(() => !document.getElementById('audio').paused);
+  const opened = app.waitForEvent('window'); await p.click('#mini-toggle'); const m = await opened; m.on('pageerror', (e) => errors.push(e.message)); await m.waitForFunction(() => document.getElementById('title').textContent === 'Retour à quai' && document.body.classList.contains('on')); assert.match(await p.locator('#mini-toggle').innerText(), /Masquer/);
+  const info = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('mini.html')); return w && { ...w.getBounds(), top: w.isAlwaysOnTop(), shown: w.isVisible(), area: screen.getPrimaryDisplay().workArea }; });
+  await m.waitForTimeout(700); const i1 = await info(); assert.ok(i1.top && i1.shown && i1.x + i1.width <= i1.area.x + i1.area.width && i1.x > i1.area.width / 2 && i1.y > i1.area.height / 2, JSON.stringify(i1)); await m.screenshot({ path: path.join(shots, '10-mini.png'), omitBackground: true });
+  await m.click('#play'); await p.waitForFunction(() => document.getElementById('audio').paused); await m.waitForFunction(() => !document.body.classList.contains('on')); await m.click('#play'); await m.waitForFunction(() => document.body.classList.contains('on'));
+  await m.click('#next'); await m.waitForFunction(() => document.getElementById('title').textContent !== 'Retour à quai'); assert.equal(await m.locator('#title').innerText(), await p.locator('#now-title').innerText());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('mini.html')).setPosition(60, 70)); await p.waitForTimeout(700);
+  await app.close(); ({ app, p, errors } = await start()); await p.waitForTimeout(1200); const i2 = await info(); assert.ok(i2?.shown && Math.abs(i2.x - 60) < 9 && Math.abs(i2.y - 70) < 9, JSON.stringify(i2));
+  const again = app.windows().find((w) => w.url().endsWith('mini.html')); await again.click('#hide').catch(() => {}); await p.waitForFunction(() => /Afficher/.test(document.getElementById('mini-toggle').textContent)); assert.equal(await info(), undefined); await p.waitForTimeout(500); console.log('ok : petit lecteur');
+  for (const w of [1180, 440]) { await app.evaluate(({ BrowserWindow }, x) => BrowserWindow.getAllWindows()[0].setSize(x, 420), w); await p.waitForTimeout(300); await p.locator('#nav-end button:last-child').scrollIntoViewIfNeeded(); assert.ok(await p.evaluate(() => { const b = document.querySelector('#nav-end button:last-child'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.right - 12, r.top + r.height / 2)); }), 'Paramètres accessible à ' + w); }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 860)); await p.waitForTimeout(300);
+  await p.click('#nav-end button:last-child');
   await p.click('.settings li button'); await p.waitForTimeout(500); await p.click('#nav >> text=Titres'); await p.waitForFunction(() => /Ajoute ta musique/.test(document.getElementById('content').textContent));
   assert.ok(fs.existsSync(path.join(music, 'Marées/1.mp3')));
   await app.close(); console.log('erreurs console :', errors); console.log('ok : tout est retrouvé après redémarrage');

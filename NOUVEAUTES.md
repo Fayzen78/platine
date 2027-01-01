@@ -1,4 +1,4 @@
-- Un catalogue de 52 thèmes, avec un gros bouton dans les Paramètres
-- 8 nouveaux décors : neige, planète, orage, aquarium, feu d'artifice, cubes, code et plage
-- Platine consomme moins, et les décors dorment quand tu ne les regardes pas
-- Un interrupteur pour couper les animations
+- Un petit lecteur flottant, avec le disque qui tourne, par-dessus tes autres fenêtres
+- Le bouton « Afficher le lecteur » est en bas à gauche
+- Attrape-le pour le mettre où tu veux : Platine retient sa place
+- Le menu de gauche reste entier dans une petite fenêtre
