@@ -10,6 +10,7 @@ const { createUpdater } = require('./lib/updater.js');
 const { serveFile } = require('./lib/serve.js');
 const acces = require('./lib/acces.js');
 const { createMini } = require('./lib/mini.js');
+const { createBar } = require('./lib/barre.js');
 
 if (process.env.PLATINE_DATA) app.setPath('userData', process.env.PLATINE_DATA);
 app.setAppUserModelId('fr.platine.lecteur');
@@ -20,7 +21,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'platine', privileges: { standar
 
 const IMAGE = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/, BACKDROP = /^[0-9a-f]{40}\.(jpg|png|webp|gif|mp4|webm)$/;
 const UI = path.join(__dirname, 'renderer');
-let win, mini, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
+let win, mini, bar, library, updater, byId = new Map(), coverDir, thumbDir, imageDir, frame = { color: '#2a1526', symbolColor: '#f9edf3' }, scanning = null, again = false;
 // Les tests ont leur propre clé, mais seulement hors de l'appli construite.
 const PUBLIC_KEY = (!app.isPackaged && process.env.PLATINE_CLE) || require('./package.json').cle;
 let code = '', unlocked = false, secret = null;
@@ -199,6 +200,7 @@ ipcMain.on('open', (_e, kind, value) => {
 // ---- Petit lecteur ----
 handle('mini', (_e, on) => { if (on) mini.show(); else mini.hide(); });
 ipcMain.on('mini-state', (e, s) => { if (e.sender === win?.webContents && s && typeof s === 'object') mini.tell(s); });
+ipcMain.on('playing', (e, on) => { if (unlocked && e.sender === win?.webContents) bar.tell(!!on); });
 function remote(what) {
   if (what === 'open') { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
   else if (['prev', 'play', 'next'].includes(what)) send('remote', what);
@@ -230,6 +232,7 @@ function createWindow() {
   win.on('close', () => { try { writeJson(dataFile('fenetre.json'), { ...win.getNormalBounds(), maximized: win.isMaximized(), frame }); } catch { /* sans gravité */ } });
   // Fermer Platine ferme aussi le petit lecteur : rien ne reste caché.
   win.on('closed', () => mini.hide());
+  bar = createBar({ win, act: remote });
   win.webContents.setWindowOpenHandler(({ url }) => {
     // Les liens du lecteur SoundCloud s'ouvrent dans le navigateur habituel.
     try { const u = new URL(url); if (u.protocol === 'https:' && /(^|\.)soundcloud\.com$/.test(u.hostname)) shell.openExternal(u.href); } catch { /* lien invalide */ }

@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('platine', {
   open: (kind, value) => ipcRenderer.send('open', kind, value),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   installUpdate: () => ipcRenderer.send('install-update'),
-  showMini: (on) => ipcRenderer.invoke('mini', on), tellMini: (s) => ipcRenderer.send('mini-state', s), onMini: on('mini'), onRemote: on('remote'),
+  showMini: (on) => ipcRenderer.invoke('mini', on), tellMini: (s) => ipcRenderer.send('mini-state', s), onMini: on('mini'), onRemote: on('remote'), tellPlaying: (on) => ipcRenderer.send('playing', on),
   onUpdate: on('update'), onVisible: on('visible'),
   chooseImage: () => ipcRenderer.invoke('choose-image'),
   setFrame: (f) => ipcRenderer.send('frame', f),

@@ -1,4 +1,2 @@
-- Un petit lecteur flottant, avec le disque qui tourne, par-dessus tes autres fenêtres
-- Le bouton « Afficher le lecteur » est en bas à gauche
-- Attrape-le pour le mettre où tu veux : Platine retient sa place
-- Le menu de gauche reste entier dans une petite fenêtre
+- Passe la souris sur Platine dans la barre Windows : précédent, pause et suivant sont là
+- Plus besoin d'ouvrir l'appli pour changer de musique

@@ -733,7 +733,7 @@ function showPlaying() {
   const on = sc.on ? sc.playing : !audio.paused;
   setButton('play', on ? 'pause' : 'play', on ? 'Pause' : 'Lecture');
   $('disc').classList.toggle('on', on);
-  navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; tellMini();
+  navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; tellMini(); api.tellPlaying(on);
 }
 function setVolume(v, m = false) {
   volume = Math.max(0, Math.min(100, Math.round(v))); muted = m;
@@ -953,6 +953,7 @@ for (const n of ['dragover', 'drop']) addEventListener(n, (e) => e.preventDefaul
   api.onVisible((v) => { document.body.classList.toggle('asleep', !v); if (v) showTime(); stage.wake(v); if ($('clip').src) { if (v) $('clip').play().catch(() => {}); else $('clip').pause(); } });
   api.onMini((on) => { miniOn = on; $('mini-toggle')?.replaceWith(miniButton()); tellMini(); if (!leaving) save(); });
   api.onRemote((what) => ({ prev, play: toggle, next: () => next() })[what]?.());
+  api.tellPlaying(false);
   if (state.mini) api.showMini(true);
   api.onProblem((m) => toast(m));
   addEventListener('pagehide', () => { leaving = true; clearTimeout(saveTimer); api.saveNow(snapshot()); });
