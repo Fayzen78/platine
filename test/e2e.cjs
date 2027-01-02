@@ -134,6 +134,9 @@ const start = async (first) => {
   await p.click('.edit'); await p.click('.editor >> text=Supprimer'); assert.equal(await bg(), '#2a1526'); await p.click('#toast button'); assert.equal(await bg(), '#2b0b3f');
   console.log('ok : thèmes, créateur, image, pochette, annuler');
   // Petit lecteur : affiché, commandé, suivi, masqué, et retrouvé.
+  // Ordre fixe : en aléatoire, « précédent » après un nouveau mélange ou un fichier abîmé tombe ailleurs.
+  if (await p.locator('#shuffle').getAttribute('aria-pressed') === 'true') await p.click('#shuffle');
+  assert.equal(await p.locator('#shuffle').getAttribute('aria-pressed'), 'false');
   await p.click('#nav >> text=Titres'); await p.locator('#content').getByText('Retour à quai').first().dblclick(); await p.waitForFunction(() => !document.getElementById('audio').paused);
   const opened = app.waitForEvent('window'); await p.click('#mini-toggle'); const m = await opened; m.on('pageerror', (e) => errors.push(e.message)); await m.waitForFunction(() => document.getElementById('title').textContent === 'Retour à quai' && document.body.classList.contains('on')); assert.match(await p.locator('#mini-toggle').innerText(), /Masquer/);
   const info = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('mini.html')); return w && { ...w.getBounds(), top: w.isAlwaysOnTop(), shown: w.isVisible(), area: screen.getPrimaryDisplay().workArea }; });
@@ -147,7 +150,8 @@ const start = async (first) => {
   await p.click('#play'); await shows('Lecture'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('index.html')).minimize());
   await press(1); await shows('Pause'); assert.equal(await p.evaluate(() => document.getElementById('audio').paused), false);
   const b1 = await bar(); assert.deepEqual(b1.tips, ['Précédent', 'Pause', 'Suivant']); assert.ok(b1.full); if (process.platform === 'win32') assert.equal(b1.ok, true, 'Windows a accepté les boutons');
-  const was = await p.locator('#now-title').textContent(); await press(2); await p.waitForFunction((x) => document.getElementById('now-title').textContent !== x, was); await press(0); await p.waitForFunction((x) => document.getElementById('now-title').textContent === x, was);
+  // Fenêtre réduite, Windows ne la redessine plus : on attend avec une horloge, pas avec les dessins.
+  const was = await p.locator('#now-title').textContent(); await press(2); await p.waitForFunction((x) => document.getElementById('now-title').textContent !== x, was, { polling: 100 }); await press(0); await p.waitForFunction((x) => document.getElementById('now-title').textContent === x, was, { polling: 100 });
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('index.html')).restore()); console.log('ok : boutons de la barre Windows', b1.ok);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('mini.html')).setPosition(60, 70)); await p.waitForTimeout(700);
   await app.close(); ({ app, p, errors } = await start()); await p.waitForTimeout(1200); const i2 = await info(); assert.ok(i2?.shown && Math.abs(i2.x - 60) < 9 && Math.abs(i2.y - 70) < 9, JSON.stringify(i2));
