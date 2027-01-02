@@ -1,2 +1,2 @@
-- Passe la souris sur Platine dans la barre Windows : précédent, pause et suivant sont là
-- Plus besoin d'ouvrir l'appli pour changer de musique
+- Passe la souris sur Platine dans la barre Windows : précédent, pause et suivant s'affichent sous l'aperçu
+- Corrigé : dans la 1.10.0, ces boutons n'apparaissaient pas

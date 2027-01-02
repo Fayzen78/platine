@@ -31,6 +31,8 @@ jobs:
           npx electron-builder --win nsis --x64 --publish never --config essai2.json
       - name: Tester l'appli
         run: node test/e2e.cjs essai1/win-unpacked/Platine.exe
+      - name: Cliquer dans l'aperçu de la barre des tâches
+        run: node test/apercu.cjs essai1/win-unpacked/Platine.exe
       - name: Installer puis mettre à jour en un clic
         run: node test/mise-a-jour.cjs essai1 essai2
       - uses: actions/upload-artifact@v4
