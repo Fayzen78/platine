@@ -1,2 +1,2 @@
-- Passe la souris sur Platine dans la barre Windows : précédent, pause et suivant s'affichent sous l'aperçu
-- Corrigé : dans la 1.10.0, ces boutons n'apparaissaient pas
+- Précédent, pause et suivant sous l'aperçu de Platine, quand tu passes la souris sur la barre Windows
+- Corrigé : ces boutons manquaient quand le PC était occupé au démarrage de Platine
