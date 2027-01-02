@@ -1,0 +1,39 @@
+name: Apercu
+on:
+  push:
+    branches: [essai-apercu]
+permissions:
+  contents: read
+jobs:
+  apercu:
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [ancien, nouveau]
+        k: [occupee, sombre, petit]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      SHOTS: ${{ github.workspace }}\captures
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm install --no-save playwright@1.56.1
+      - run: choco install ffmpeg -y --no-progress
+      - run: mkdir captures
+      - if: matrix.v == 'ancien'
+        run: git checkout 08c6ee4 -- lib/barre.js
+      - if: matrix.k == 'sombre'
+        run: |
+          $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          Set-ItemProperty $k SystemUsesLightTheme 0; Set-ItemProperty $k AppsUseLightTheme 0
+          Stop-Process -Name explorer -Force; Start-Sleep 8
+      - run: node test/apercu.cjs "" ${{ matrix.v }} ${{ matrix.k }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cap-${{ matrix.v }}-${{ matrix.k }}', path: captures }
